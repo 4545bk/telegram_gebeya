@@ -34,10 +34,31 @@ export const viewport: Viewport = {
   ],
 };
 
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+  "https://telegram-gebeya.vercel.app"
+).replace(/\/+$/, "");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Telegram Gebeya — Search Every Ethiopian Telegram Shop",
   description:
     "Search phones, electronics, fashion, shoes, furniture, cosmetics, and cars synced automatically from public Ethiopian Telegram channels. Filter by price, category, size, and availability.",
+  openGraph: {
+    title: "Telegram Gebeya — Search Every Ethiopian Telegram Shop",
+    description:
+      "Every Telegram shop in Ethiopia, one search. Filter phones, electronics, fashion, shoes, furniture, beauty, and cars by price, size, location, and live availability.",
+    url: SITE_URL,
+    siteName: "Telegram Gebeya",
+    type: "website",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Telegram Gebeya — Search Every Ethiopian Telegram Shop",
+    description:
+      "Every Telegram shop in Ethiopia, one search — synced live from public channels.",
+  },
 };
 
 export default function RootLayout({

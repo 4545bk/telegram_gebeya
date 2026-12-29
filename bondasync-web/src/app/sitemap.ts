@@ -1,0 +1,56 @@
+import type { MetadataRoute } from "next";
+import { loadCatalog } from "@/lib/listings";
+
+export const dynamic = "force-dynamic";
+
+function getBaseUrl(): string {
+  const raw =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    "https://telegram-gebeya.vercel.app";
+  return raw.replace(/\/+$/, "");
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const baseUrl = getBaseUrl();
+  const now = new Date();
+  const entries: MetadataRoute.Sitemap = [
+    {
+      url: `${baseUrl}/`,
+      lastModified: now,
+      changeFrequency: "hourly",
+      priority: 1,
+    },
+    {
+      url: `${baseUrl}/legal`,
+      lastModified: now,
+      changeFrequency: "monthly",
+      priority: 0.3,
+    },
+  ];
+
+  try {
+    const { shops, items } = await loadCatalog();
+
+    for (const shop of shops) {
+      entries.push({
+        url: `${baseUrl}/s/${encodeURIComponent(shop.channel)}`,
+        lastModified: shop.lastActiveAt ? new Date(shop.lastActiveAt) : now,
+        changeFrequency: "hourly",
+        priority: shop.featured ? 0.95 : 0.85,
+      });
+    }
+
+    for (const item of items.slice(0, 300)) {
+      entries.push({
+        url: `${baseUrl}/p/${encodeURIComponent(item.channel)}/${item.messageId}`,
+        lastModified: item.postedAt ? new Date(item.postedAt) : now,
+        changeFrequency: "daily",
+        priority: item.status === "available" ? 0.75 : 0.4,
+      });
+    }
+  } catch (error) {
+    console.error("[sitemap] Failed to load catalog for sitemap:", error);
+  }
+
+  return entries;
+}
