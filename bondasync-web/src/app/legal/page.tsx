@@ -7,30 +7,30 @@ export const metadata = {
 
 export default function LegalPage() {
   return (
-    <div className="min-h-screen bg-[#fafaf8]">
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+    <div className="min-h-dvh bg-canvas pt-[var(--safe-top)] text-ink">
+      <main id="main-content" className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64635e] transition hover:text-[#111110]"
+          className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to Telegram Gebeya
         </Link>
 
-        <div className="mt-6 rounded-2xl border border-[#e7e5df] bg-white p-6 sm:p-8">
-          <div className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Trust, Privacy &amp; Merchant Control
+        <article className="mt-4 rounded-2xl border border-line bg-surface p-6 sm:p-8">
+          <div className="inline-flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Trust, privacy &amp; merchant control
           </div>
 
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-[#111110]">
-            Privacy &amp; Storefront Policy
+          <h1 className="mt-4 text-balance font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            Privacy &amp; storefront policy
           </h1>
 
-          <div className="mt-6 space-y-5 text-sm leading-relaxed text-[#4a4945]">
+          <div className="mt-6 space-y-5 text-sm leading-relaxed text-ink-2">
             <section>
-              <h2 className="text-base font-bold text-[#111110]">
-                1. Public Business Channels Only
+              <h2 className="font-display text-base font-semibold text-ink">
+                1. Public business channels only
               </h2>
               <p className="mt-1">
                 Telegram Gebeya indexes publicly accessible Ethiopian business
@@ -42,8 +42,8 @@ export default function LegalPage() {
             </section>
 
             <section>
-              <h2 className="text-base font-bold text-[#111110]">
-                2. Zero AI Model Training
+              <h2 className="font-display text-base font-semibold text-ink">
+                2. Zero AI model training
               </h2>
               <p className="mt-1">
                 Public post captions and photos are processed strictly to structure
@@ -53,21 +53,23 @@ export default function LegalPage() {
             </section>
 
             <section>
-              <h2 className="text-base font-bold text-[#111110]">
-                3. One-Click Store Removal &amp; Claiming
+              <h2 className="font-display text-base font-semibold text-ink">
+                3. One-click store removal &amp; claiming
               </h2>
               <p className="mt-1">
                 Every auto-generated storefront includes a prominent{" "}
-                <strong>Claim / Remove Store</strong> button. Shop owners can
-                immediately remove their store from Telegram Gebeya or claim it for
-                free to connect the official Telegram Bot API for real-time updates
-                and one-tap sold controls.
+                <strong className="font-semibold text-ink">
+                  Claim / remove store
+                </strong>{" "}
+                button. Shop owners can immediately remove their store from Telegram
+                Gebeya or claim it for free to connect the official Telegram Bot
+                API for real-time updates and one-tap sold controls.
               </p>
             </section>
 
             <section>
-              <h2 className="text-base font-bold text-[#111110]">
-                4. Direct Merchant Transactions
+              <h2 className="font-display text-base font-semibold text-ink">
+                4. Direct merchant transactions
               </h2>
               <p className="mt-1">
                 Telegram Gebeya links shoppers directly back to the merchant&apos;s
@@ -76,7 +78,7 @@ export default function LegalPage() {
               </p>
             </section>
           </div>
-        </div>
+        </article>
       </main>
     </div>
   );

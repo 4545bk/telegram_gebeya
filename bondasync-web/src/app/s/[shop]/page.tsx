@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { CatalogBrowser } from "@/components/CatalogBrowser";
 import { ShopHeaderActions } from "@/components/ShopClaimModal";
+import { ShopMobileActionBar } from "@/components/ShopMobileActionBar";
+import { SiteFooter } from "@/components/SiteFooter";
 import { loadCatalog } from "@/lib/listings";
 
 export const dynamic = "force-dynamic";
@@ -63,62 +65,75 @@ export default async function ShopStorefrontPage({ params }: ShopPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#fafaf8]">
+    <div className="min-h-dvh bg-canvas text-ink">
       {/* Storefront Header */}
-      <header className="border-b border-[#e7e5df] bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+      <header className="border-b border-line bg-surface pt-[var(--safe-top)]">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64635e] transition hover:text-[#111110]"
+            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to Telegram Gebeya
           </Link>
 
-          <div className="mt-4 flex flex-col justify-between gap-5 md:flex-row md:items-center">
-            <div className="flex items-center gap-4">
-              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-[#e7e5df] bg-[#f0eee9]">
+          <div className="mt-2 flex flex-col justify-between gap-5 md:flex-row md:items-center">
+            <div className="flex items-start gap-4 sm:items-center">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-line bg-surface-2">
                 {summary.previewImage ? (
                   <img
                     src={summary.previewImage}
                     alt={summary.name}
+                    width={64}
+                    height={64}
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-lg font-extrabold text-[#575651]">
-                    {summary.channel.slice(0, 2).toUpperCase()}
+                  <div className="flex h-full w-full items-center justify-center text-lg font-bold uppercase text-ink-2">
+                    {summary.channel.slice(0, 2)}
                   </div>
                 )}
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-extrabold tracking-tight text-[#111110]">
+                  <h1
+                    className="truncate font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl"
+                    translate="no"
+                  >
                     @{summary.channel}
                   </h1>
-                  <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800">
-                    {summary.claimed ? "Verified Merchant" : "Auto-Synced Storefront"}
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      summary.claimed
+                        ? "bg-gold-soft text-gold"
+                        : "bg-accent-soft text-accent"
+                    }`}
+                  >
+                    {summary.claimed ? "Verified merchant" : "Auto-synced storefront"}
                   </span>
                 </div>
+
                 {summary.bio && (
-                  <p className="mt-1 line-clamp-2 max-w-xl text-xs text-[#64635e]">
+                  <p className="mt-1 line-clamp-2 max-w-xl text-xs leading-relaxed text-ink-2">
                     {summary.bio}
                   </p>
                 )}
-                <p className="mt-1 text-sm text-[#575651]">
-                  <span className="font-semibold text-[#111110]">
+
+                <p className="mt-1.5 text-sm text-ink-2 tabular-nums">
+                  <strong className="font-semibold text-ink">
                     {summary.availableCount}
-                  </span>{" "}
+                  </strong>{" "}
                   available · {summary.soldCount} sold
                   {summary.minPriceETB !== null && summary.maxPriceETB !== null && (
                     <>
                       {" "}
                       ·{" "}
-                      <span className="font-semibold text-[#111110]">
+                      <strong className="font-semibold text-ink">
                         {summary.minPriceETB.toLocaleString("en-US")} –{" "}
                         {summary.maxPriceETB.toLocaleString("en-US")} ETB
-                      </span>
+                      </strong>
                     </>
                   )}
                 </p>
@@ -130,24 +145,16 @@ export default async function ShopStorefrontPage({ params }: ShopPageProps) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6">
+      <main
+        id="main-content"
+        className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 md:pb-10"
+      >
         <CatalogBrowser items={shopItems} showShopFilter={false} />
       </main>
 
-      <footer className="mt-14 border-t border-[#e7e5df] bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[#64635e] sm:flex-row sm:px-6">
-          <p>
-            Storefront powered by Telegram Gebeya. Direct checkout happens with the
-            merchant on Telegram.
-          </p>
-          <Link
-            href="/legal"
-            className="font-semibold text-[#111110] hover:text-teal-700 hover:underline"
-          >
-            Privacy &amp; Removal Policy
-          </Link>
-        </div>
-      </footer>
+      <SiteFooter note="Storefront powered by Telegram Gebeya. Direct checkout happens with the merchant on Telegram." />
+
+      <ShopMobileActionBar channel={summary.channel} />
     </div>
   );
 }
