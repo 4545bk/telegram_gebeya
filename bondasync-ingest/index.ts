@@ -7,14 +7,18 @@ import sharp from "sharp";
 import { DEFAULT_CHANNELS } from "./channels";
 import {
   getActiveShopHandles,
+  getCoolingDownShopHandles,
   getExistingProductsMap,
   getInactiveShopHandles,
   initMongoStore,
   markProductStatusAndMeta,
+  recordShopFailure,
+  recordSyncJob,
   upsertProduct,
   upsertShop,
   type MongoStore,
 } from "./db";
+import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
 import {
   CATEGORIES,
   normalizeAddisLocation,
@@ -54,6 +58,7 @@ interface ScrapedPost {
   messageId: number;
   postUrl: string;
   rawCaption: string;
+  contentHash: string;
   postedAt: string | null;
   viewsRaw: string | null;
   photos: string[];
@@ -64,6 +69,8 @@ interface ChannelScrapeResult {
   channelName: string;
   channelBio: string | null;
   skippedRedirect: boolean;
+  httpError?: string;
+  pagesFetched: number;
   totalPosts: number;
   multiPhotoCount: number;
   mergedAlbumPhotos: number;
@@ -87,6 +94,8 @@ interface ExtractedListing {
 
 interface StoredListing extends ExtractedListing {
   aiExtracted: true;
+  extractionMethod?: "gemini" | "fast-path";
+  contentHash?: string;
   currency: "ETB";
   channel: string;
   messageId: number;
@@ -100,6 +109,7 @@ interface StoredListing extends ExtractedListing {
 
 interface ScrapeOnlyCandidate {
   aiExtracted: false;
+  contentHash?: string;
   channel: string;
   messageId: number;
   postUrl: string;
@@ -117,17 +127,26 @@ interface R2Config {
   publicBaseUrl: string;
 }
 
+interface WebpStats {
+  uploadedCount: number;
+  totalBytes: number;
+}
+
 interface ChannelSummary {
   channel: string;
+  pagesFetched: number;
   totalPosts: number;
   multiPhotoCount: number;
   mergedAlbumPhotos: number;
   skippedRedirects: number;
   skippedInactive: boolean;
+  skippedCooldown: boolean;
   candidatesEvaluated: number;
   reusedCached: number;
-  parsedListings: number;
+  fastPathParsed: number;
+  geminiParsed: number;
   soldUpdated: number;
+  priceUpdates: number;
 }
 
 const LISTING_SCHEMA = {
@@ -171,6 +190,12 @@ const LISTING_SCHEMA = {
   ],
   additionalProperties: false,
 } as const;
+
+function computeContentHash(rawCaption: string, photoCount: number): string {
+  const hasher = new Bun.CryptoHasher("sha256");
+  hasher.update(`${rawCaption.trim()}|${photoCount}`);
+  return hasher.digest("hex").slice(0, 16);
+}
 
 function initR2Config(): R2Config | null {
   const accountId = process.env.R2_ACCOUNT_ID?.trim();
@@ -220,10 +245,6 @@ function areAdjacentAlbumPosts(a: ScrapedPost, b: ScrapedPost): boolean {
   return Math.abs(tsA - tsB) <= 3000;
 }
 
-/**
- * Merges adjacent captionless photo-only posts posted in the same 3s burst
- * into their companion captioned product post to form one carousel.
- */
 function mergeAdjacentAlbums(oldestFirstPosts: ScrapedPost[]): {
   posts: ScrapedPost[];
   mergedAlbumPhotos: number;
@@ -250,6 +271,7 @@ function mergeAdjacentAlbums(oldestFirstPosts: ScrapedPost[]): {
             mergedAlbumPhotos += 1;
           }
         }
+        prev.contentHash = computeContentHash(prev.rawCaption, prev.photos.length);
         continue;
       }
 
@@ -273,6 +295,7 @@ function mergeAdjacentAlbums(oldestFirstPosts: ScrapedPost[]): {
         const combined = [...post.photos, ...extraPhotos].slice(0, MAX_PHOTOS_PER_LISTING);
         mergedAlbumPhotos += Math.max(0, combined.length - post.photos.length);
         post.photos = combined;
+        post.contentHash = computeContentHash(post.rawCaption, post.photos.length);
       }
       pendingCaptionlessPhotos = [];
     } else if (post.rawCaption.length > 0) {
@@ -285,48 +308,15 @@ function mergeAdjacentAlbums(oldestFirstPosts: ScrapedPost[]): {
   return { posts: merged, mergedAlbumPhotos };
 }
 
-async function scrapeChannel(channel: string): Promise<ChannelScrapeResult> {
-  const url = `https://t.me/s/${channel}`;
-  const response = await fetch(url, {
-    redirect: "manual",
-    headers: {
-      "User-Agent": USER_AGENT,
-      Accept: "text/html,application/xhtml+xml",
-    },
-  });
-
-  if (response.status >= 300 && response.status < 400) {
-    const location = response.headers.get("location") ?? "unknown";
-    console.warn(
-      `[skip] @${channel}: received HTTP ${response.status} redirect to ${location} (private channel or invalid handle)`
-    );
-    return {
-      channel,
-      channelName: `@${channel}`,
-      channelBio: null,
-      skippedRedirect: true,
-      totalPosts: 0,
-      multiPhotoCount: 0,
-      mergedAlbumPhotos: 0,
-      posts: [],
-    };
-  }
-
-  if (!response.ok) {
-    console.warn(`[warn] @${channel}: HTTP ${response.status} ${response.statusText}`);
-    return {
-      channel,
-      channelName: `@${channel}`,
-      channelBio: null,
-      skippedRedirect: false,
-      totalPosts: 0,
-      multiPhotoCount: 0,
-      mergedAlbumPhotos: 0,
-      posts: [],
-    };
-  }
-
-  const html = await response.text();
+function parseTelegramHtmlPage(
+  channel: string,
+  html: string
+): {
+  channelName: string;
+  channelBio: string | null;
+  posts: ScrapedPost[];
+  oldestMessageId: number | null;
+} {
   const $ = cheerio.load(html);
 
   const channelName =
@@ -338,7 +328,8 @@ async function scrapeChannel(channel: string): Promise<ChannelScrapeResult> {
   $bio.find("br").replaceWith("\n");
   const channelBio = $bio.text().trim() || null;
 
-  const rawPosts: ScrapedPost[] = [];
+  const posts: ScrapedPost[] = [];
+  let oldestMessageId: number | null = null;
 
   $(".tgme_widget_message[data-post]").each((_, el) => {
     const $msg = $(el);
@@ -350,6 +341,10 @@ async function scrapeChannel(channel: string): Promise<ChannelScrapeResult> {
 
     const messageId = Number.parseInt(dataPost.slice(slashIdx + 1), 10);
     if (!Number.isFinite(messageId)) return;
+
+    if (oldestMessageId === null || messageId < oldestMessageId) {
+      oldestMessageId = messageId;
+    }
 
     const $text = $msg.find(".tgme_widget_message_text").first().clone();
     $text.find("br").replaceWith("\n");
@@ -367,21 +362,123 @@ async function scrapeChannel(channel: string): Promise<ChannelScrapeResult> {
       }
     });
 
-    rawPosts.push({
+    const cappedPhotos = photos.slice(0, MAX_PHOTOS_PER_LISTING);
+    posts.push({
       channel,
       messageId,
       postUrl: `https://t.me/${channel}/${messageId}`,
       rawCaption,
+      contentHash: computeContentHash(rawCaption, cappedPhotos.length),
       postedAt,
       viewsRaw,
-      photos: photos.slice(0, MAX_PHOTOS_PER_LISTING),
+      photos: cappedPhotos,
     });
   });
 
-  const { posts, mergedAlbumPhotos } = mergeAdjacentAlbums(rawPosts);
-  const multiPhotoCount = posts.filter((p) => p.photos.length > 1).length;
+  return { channelName, channelBio, posts, oldestMessageId };
+}
 
-  // Telegram web preview renders oldest-first; reverse to newest-first.
+async function scrapeChannel(
+  channel: string,
+  maxPages = 1
+): Promise<ChannelScrapeResult> {
+  const pagesToFetch = Math.max(1, Math.min(5, maxPages));
+  const seenIds = new Set<number>();
+  const collectedRaw: ScrapedPost[] = [];
+
+  let channelName = `@${channel}`;
+  let channelBio: string | null = null;
+  let beforeId: number | null = null;
+  let pagesFetched = 0;
+
+  for (let page = 1; page <= pagesToFetch; page++) {
+    const url =
+      beforeId !== null
+        ? `https://t.me/s/${channel}?before=${beforeId}`
+        : `https://t.me/s/${channel}`;
+
+    const response = await fetch(url, {
+      redirect: "manual",
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "text/html,application/xhtml+xml",
+      },
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      if (page === 1) {
+        const location = response.headers.get("location") ?? "unknown";
+        console.warn(
+          `[skip] @${channel}: received HTTP ${response.status} redirect to ${location} (private channel or invalid handle)`
+        );
+        return {
+          channel,
+          channelName,
+          channelBio,
+          skippedRedirect: true,
+          httpError: `HTTP ${response.status} redirect`,
+          pagesFetched: 0,
+          totalPosts: 0,
+          multiPhotoCount: 0,
+          mergedAlbumPhotos: 0,
+          posts: [],
+        };
+      }
+      break;
+    }
+
+    if (!response.ok) {
+      const errMsg = `HTTP ${response.status} ${response.statusText}`;
+      console.warn(`[warn] @${channel}: ${errMsg}`);
+      if (page === 1) {
+        return {
+          channel,
+          channelName,
+          channelBio,
+          skippedRedirect: false,
+          httpError: errMsg,
+          pagesFetched: 0,
+          totalPosts: 0,
+          multiPhotoCount: 0,
+          mergedAlbumPhotos: 0,
+          posts: [],
+        };
+      }
+      break;
+    }
+
+    pagesFetched += 1;
+    const html = await response.text();
+    const parsed = parseTelegramHtmlPage(channel, html);
+
+    if (page === 1) {
+      channelName = parsed.channelName;
+      channelBio = parsed.channelBio;
+    }
+
+    let addedThisPage = 0;
+    for (const p of parsed.posts) {
+      if (!seenIds.has(p.messageId)) {
+        seenIds.add(p.messageId);
+        collectedRaw.push(p);
+        addedThisPage += 1;
+      }
+    }
+
+    if (addedThisPage === 0 || parsed.oldestMessageId === null || parsed.oldestMessageId <= 1) {
+      break;
+    }
+    beforeId = parsed.oldestMessageId;
+
+    if (page < pagesToFetch) {
+      await Bun.sleep(400);
+    }
+  }
+
+  // Sort oldest-first before album merge, then reverse to newest-first
+  collectedRaw.sort((a, b) => a.messageId - b.messageId);
+  const { posts, mergedAlbumPhotos } = mergeAdjacentAlbums(collectedRaw);
+  const multiPhotoCount = posts.filter((p) => p.photos.length > 1).length;
   posts.reverse();
 
   return {
@@ -389,7 +486,8 @@ async function scrapeChannel(channel: string): Promise<ChannelScrapeResult> {
     channelName,
     channelBio,
     skippedRedirect: false,
-    totalPosts: rawPosts.length,
+    pagesFetched,
+    totalPosts: collectedRaw.length,
     multiPhotoCount,
     mergedAlbumPhotos,
     posts,
@@ -540,7 +638,8 @@ async function extractListingWithGemini(
 async function processListingImages(
   post: ScrapedPost,
   r2: R2Config | null,
-  precompressedFirstWebp: Buffer | null = null
+  precompressedFirstWebp: Buffer | null = null,
+  webpStats?: WebpStats
 ): Promise<string[]> {
   if (!r2) {
     return post.photos;
@@ -582,6 +681,10 @@ async function processListingImages(
     }
 
     await s3File.write(webpBuffer, { type: "image/webp" });
+    if (webpStats) {
+      webpStats.uploadedCount += 1;
+      webpStats.totalBytes += webpBuffer.byteLength;
+    }
     hostedUrls.push(publicUrl);
   }
 
@@ -602,8 +705,10 @@ async function loadLocalCache(): Promise<Map<string, OutputRecord>> {
 function parseCliOptions() {
   const args = process.argv.slice(2);
   const force = args.includes("--force");
+  const aiOnly = args.includes("--ai-only");
   const repollSold = args.includes("--repoll-sold");
   const cron = args.includes("--cron");
+
   const channelsArg = args.find((a) => a.startsWith("--channels="));
   const cliChannels = channelsArg
     ? channelsArg
@@ -613,68 +718,120 @@ function parseCliOptions() {
         .filter(Boolean)
     : null;
 
-  return { force, repollSold, cron, cliChannels };
+  const backfillArg = args.find((a) => a.startsWith("--backfill="));
+  const backfillPages = backfillArg
+    ? Math.max(1, Math.min(5, Number.parseInt(backfillArg.slice("--backfill=".length), 10) || 1))
+    : 1;
+
+  return { force, aiOnly, repollSold, cron, cliChannels, backfillPages };
 }
 
 async function resolveTargetChannels(
   mongo: MongoStore | null,
   cliChannels: string[] | null
-): Promise<{ channels: string[]; inactive: Set<string> }> {
-  const inactive = mongo ? await getInactiveShopHandles(mongo) : new Set<string>();
+): Promise<{
+  channels: string[];
+  inactive: Set<string>;
+  coolingDown: Set<string>;
+}> {
+  const [inactive, coolingDown] = mongo
+    ? await Promise.all([
+        getInactiveShopHandles(mongo),
+        getCoolingDownShopHandles(mongo),
+      ])
+    : [new Set<string>(), new Set<string>()];
 
   if (cliChannels && cliChannels.length > 0) {
-    return { channels: Array.from(new Set(cliChannels)), inactive };
+    return { channels: Array.from(new Set(cliChannels)), inactive, coolingDown };
   }
 
   const base = DEFAULT_CHANNELS.map(normalizeHandle).filter(Boolean);
   const dbHandles = mongo ? await getActiveShopHandles(mongo) : [];
   const merged = Array.from(new Set([...base, ...dbHandles]));
 
-  return { channels: merged, inactive };
+  return { channels: merged, inactive, coolingDown };
 }
 
 async function runRepollSoldPass(
   mongo: MongoStore | null,
   cliChannels: string[] | null
 ): Promise<void> {
-  const { channels, inactive } = await resolveTargetChannels(mongo, cliChannels);
+  const startedAt = new Date();
+  const { channels, inactive, coolingDown } = await resolveTargetChannels(
+    mongo,
+    cliChannels
+  );
   const localCache = await loadLocalCache();
   let totalSoldUpdated = 0;
+  let totalPriceUpdates = 0;
+  let skippedCooldown = 0;
+  let skippedRedirect = 0;
+  const errors: Array<{ channel: string; messageId?: number; error: string }> = [];
 
   console.log(
     `\n[repoll-sold] Checking latest posts across ${channels.length} channel(s) | MongoDB: ${mongo ? "ON" : "OFF"}`
   );
 
   for (const channel of channels) {
-    if (inactive.has(channel)) {
+    if (inactive.has(channel)) continue;
+    if (coolingDown.has(channel)) {
+      skippedCooldown += 1;
       continue;
     }
 
-    const scraped = await scrapeChannel(channel);
-    if (scraped.skippedRedirect) continue;
+    const scraped = await scrapeChannel(channel, 1);
+    if (scraped.skippedRedirect || scraped.httpError) {
+      skippedRedirect += scraped.skippedRedirect ? 1 : 0;
+      if (mongo) {
+        await recordShopFailure(mongo, channel, scraped.httpError ?? "Scrape failed");
+      }
+      errors.push({ channel, error: scraped.httpError ?? "Scrape failed" });
+      continue;
+    }
 
     const dbExisting = mongo ? await getExistingProductsMap(mongo, channel) : null;
-    let channelUpdated = 0;
+    let channelSold = 0;
 
     for (const post of scraped.posts) {
       const isSoldNow = SOLD_CAPTION_REGEX.test(post.rawCaption);
+      const editedPrice = extractExplicitPriceETB(post.rawCaption);
       const cacheKey = `${channel}:${post.messageId}`;
 
       if (mongo && dbExisting) {
         const existing = dbExisting.get(post.messageId);
         if (existing) {
+          const hashChanged = existing.contentHash !== post.contentHash;
           const needsStatusFlip = isSoldNow && existing.status !== "sold";
+          const needsPriceUpdate =
+            hashChanged &&
+            editedPrice !== null &&
+            existing.priceETB !== null &&
+            editedPrice !== existing.priceETB;
           const needsMetaRefresh =
-            post.viewsRaw !== existing.viewsRaw || post.rawCaption !== existing.rawCaption;
-          if (needsStatusFlip || needsMetaRefresh) {
-            await markProductStatusAndMeta(mongo, channel, post.messageId, {
-              ...(needsStatusFlip ? { status: "sold" } : {}),
-              rawCaption: post.rawCaption,
-              viewsRaw: post.viewsRaw,
-            });
+            hashChanged ||
+            post.viewsRaw !== existing.viewsRaw ||
+            post.rawCaption !== existing.rawCaption;
+
+          if (needsStatusFlip || needsPriceUpdate || needsMetaRefresh) {
+            await markProductStatusAndMeta(
+              mongo,
+              channel,
+              post.messageId,
+              {
+                ...(needsStatusFlip ? { status: "sold" } : {}),
+                ...(needsPriceUpdate ? { priceETB: editedPrice } : {}),
+                contentHash: post.contentHash,
+                rawCaption: post.rawCaption,
+                viewsRaw: post.viewsRaw,
+              },
+              needsPriceUpdate ? editedPrice : null
+            );
             if (needsStatusFlip) {
-              channelUpdated += 1;
+              channelSold += 1;
               totalSoldUpdated += 1;
+            }
+            if (needsPriceUpdate) {
+              totalPriceUpdates += 1;
             }
           }
         }
@@ -684,18 +841,29 @@ async function runRepollSoldPass(
       if (cached) {
         cached.rawCaption = post.rawCaption;
         cached.viewsRaw = post.viewsRaw;
-        if (cached.aiExtracted && isSoldNow && cached.status !== "sold") {
-          cached.status = "sold";
-          if (!mongo) {
-            channelUpdated += 1;
-            totalSoldUpdated += 1;
+        cached.contentHash = post.contentHash;
+        if (cached.aiExtracted) {
+          if (isSoldNow && cached.status !== "sold") {
+            cached.status = "sold";
+            if (!mongo) {
+              channelSold += 1;
+              totalSoldUpdated += 1;
+            }
+          }
+          if (
+            editedPrice !== null &&
+            cached.priceETB !== null &&
+            editedPrice !== cached.priceETB
+          ) {
+            cached.priceETB = editedPrice;
+            if (!mongo) totalPriceUpdates += 1;
           }
         }
       }
     }
 
-    if (channelUpdated > 0) {
-      console.log(`[repoll-sold] @${channel}: marked ${channelUpdated} listing(s) as SOLD`);
+    if (channelSold > 0) {
+      console.log(`[repoll-sold] @${channel}: marked ${channelSold} listing(s) as SOLD`);
     }
   }
 
@@ -704,14 +872,46 @@ async function runRepollSoldPass(
     await Bun.write(OUTPUT_PATH, JSON.stringify(Array.from(localCache.values()), null, 2));
   }
 
-  console.log(`[repoll-sold] Done. Newly marked sold: ${totalSoldUpdated}`);
+  const finishedAt = new Date();
+  if (mongo) {
+    await recordSyncJob(mongo, {
+      mode: "repoll-sold",
+      startedAt,
+      finishedAt,
+      durationMs: finishedAt.getTime() - startedAt.getTime(),
+      channelsTargeted: channels.length,
+      channelsSkippedCooldown: skippedCooldown,
+      channelsSkippedRedirect: skippedRedirect,
+      cachedReused: 0,
+      fastPathParsed: 0,
+      geminiParsed: 0,
+      soldFlipped: totalSoldUpdated,
+      priceUpdates: totalPriceUpdates,
+      webpUploadedCount: 0,
+      webpTotalBytes: 0,
+      errors: errors.slice(0, 50),
+    });
+  }
+
+  console.log(
+    `[repoll-sold] Done. Newly marked sold: ${totalSoldUpdated} | Price edits detected: ${totalPriceUpdates}`
+  );
 }
 
 async function runSyncPass(
   mongo: MongoStore | null,
-  options: { force: boolean; cliChannels: string[] | null }
+  options: {
+    force: boolean;
+    aiOnly: boolean;
+    cliChannels: string[] | null;
+    backfillPages: number;
+  }
 ): Promise<void> {
-  const { channels, inactive } = await resolveTargetChannels(mongo, options.cliChannels);
+  const startedAt = new Date();
+  const { channels, inactive, coolingDown } = await resolveTargetChannels(
+    mongo,
+    options.cliChannels
+  );
 
   if (channels.length === 0) {
     console.log("No channels configured. Add handles to channels.ts.");
@@ -725,49 +925,92 @@ async function runSyncPass(
   const r2 = initR2Config();
 
   const aiStatus = ai ? `ON (${GEMINI_MODEL})` : "OFF (scrape-only)";
+  const tierMode = options.aiOnly ? "AI-only" : "Tiered (Fast-Path -> Gemini)";
   const r2Status = r2 ? "ON" : "OFF";
   const dbStatus = mongo ? "ON" : "OFF (local JSON)";
 
   console.log(
-    `BondaSync Ingest | AI: ${aiStatus} | R2: ${r2Status} | MongoDB: ${dbStatus}${options.force ? " | FORCE" : ""}`
+    `Telegram Gebeya Ingest | Mode: ${tierMode} | AI: ${aiStatus} | R2: ${r2Status} | MongoDB: ${dbStatus} | Pages: ${options.backfillPages}${options.force ? " | FORCE" : ""}`
   );
   console.log(`Channels (${channels.length}): ${channels.join(", ")}\n`);
 
   const localCache = await loadLocalCache();
   const summaries: ChannelSummary[] = [];
+  const webpStats: WebpStats = { uploadedCount: 0, totalBytes: 0 };
+  const jobErrors: Array<{ channel: string; messageId?: number; error: string }> = [];
 
   for (const channel of channels) {
     if (inactive.has(channel)) {
       console.log(`[skip] @${channel}: marked inactive/removed in MongoDB`);
       summaries.push({
         channel,
+        pagesFetched: 0,
         totalPosts: 0,
         multiPhotoCount: 0,
         mergedAlbumPhotos: 0,
         skippedRedirects: 0,
         skippedInactive: true,
+        skippedCooldown: false,
         candidatesEvaluated: 0,
         reusedCached: 0,
-        parsedListings: 0,
+        fastPathParsed: 0,
+        geminiParsed: 0,
         soldUpdated: 0,
+        priceUpdates: 0,
       });
       continue;
     }
 
-    const scraped = await scrapeChannel(channel);
-
-    if (scraped.skippedRedirect) {
+    if (!options.force && coolingDown.has(channel)) {
+      console.log(`[cooldown] @${channel}: skipping temporarily due to prior failures`);
       summaries.push({
         channel,
+        pagesFetched: 0,
         totalPosts: 0,
         multiPhotoCount: 0,
         mergedAlbumPhotos: 0,
-        skippedRedirects: 1,
+        skippedRedirects: 0,
         skippedInactive: false,
+        skippedCooldown: true,
         candidatesEvaluated: 0,
         reusedCached: 0,
-        parsedListings: 0,
+        fastPathParsed: 0,
+        geminiParsed: 0,
         soldUpdated: 0,
+        priceUpdates: 0,
+      });
+      continue;
+    }
+
+    const scraped = await scrapeChannel(channel, options.backfillPages);
+
+    if (scraped.skippedRedirect || scraped.httpError) {
+      if (mongo) {
+        const failInfo = await recordShopFailure(
+          mongo,
+          channel,
+          scraped.httpError ?? "Scrape failed"
+        );
+        console.warn(
+          `[health] @${channel}: failure #${failInfo.consecutiveFailures}, cooldown until ${failInfo.backoffUntil.toISOString()}`
+        );
+      }
+      jobErrors.push({ channel, error: scraped.httpError ?? "Scrape failed" });
+      summaries.push({
+        channel,
+        pagesFetched: scraped.pagesFetched,
+        totalPosts: 0,
+        multiPhotoCount: 0,
+        mergedAlbumPhotos: 0,
+        skippedRedirects: scraped.skippedRedirect ? 1 : 0,
+        skippedInactive: false,
+        skippedCooldown: false,
+        candidatesEvaluated: 0,
+        reusedCached: 0,
+        fastPathParsed: 0,
+        geminiParsed: 0,
+        soldUpdated: 0,
+        priceUpdates: 0,
       });
       continue;
     }
@@ -784,43 +1027,67 @@ async function runSyncPass(
 
     const dbExisting = mongo ? await getExistingProductsMap(mongo, channel) : null;
 
-    const candidates = scraped.posts
-      .filter(isProductCandidate)
-      .slice(0, MAX_CANDIDATES_PER_CHANNEL);
+    const candidateCap = MAX_CANDIDATES_PER_CHANNEL * options.backfillPages;
+    const candidates = scraped.posts.filter(isProductCandidate).slice(0, candidateCap);
 
     let reusedCached = 0;
-    let parsedListings = 0;
+    let fastPathParsed = 0;
+    let geminiParsed = 0;
     let soldUpdated = 0;
+    let priceUpdates = 0;
 
     for (const post of candidates) {
       const cacheKey = `${channel}:${post.messageId}`;
       const isSoldNow = SOLD_CAPTION_REGEX.test(post.rawCaption);
+      const editedPrice = extractExplicitPriceETB(post.rawCaption);
 
-      // Fast incremental path: reuse existing AI-extracted item unless --force is set.
+      // P10: Content-hash incremental skip + zero-AI caption edit / price-drop detection
       if (!options.force && ai) {
         const dbMatch = dbExisting?.get(post.messageId);
         if (dbMatch && dbMatch.aiExtracted) {
+          const hashChanged = dbMatch.contentHash !== post.contentHash;
           const nextStatus: ListingStatus = isSoldNow ? "sold" : dbMatch.status;
+          const priceChanged =
+            hashChanged &&
+            editedPrice !== null &&
+            dbMatch.priceETB !== null &&
+            editedPrice !== dbMatch.priceETB;
+          const nextPrice = priceChanged ? editedPrice : dbMatch.priceETB;
+
           if (
+            hashChanged ||
             nextStatus !== dbMatch.status ||
-            post.viewsRaw !== dbMatch.viewsRaw ||
-            post.rawCaption !== dbMatch.rawCaption
+            post.viewsRaw !== dbMatch.viewsRaw
           ) {
             if (mongo) {
-              await markProductStatusAndMeta(mongo, channel, post.messageId, {
-                status: nextStatus,
-                rawCaption: post.rawCaption,
-                viewsRaw: post.viewsRaw,
-              });
+              await markProductStatusAndMeta(
+                mongo,
+                channel,
+                post.messageId,
+                {
+                  status: nextStatus,
+                  priceETB: nextPrice,
+                  contentHash: post.contentHash,
+                  rawCaption: post.rawCaption,
+                  viewsRaw: post.viewsRaw,
+                },
+                priceChanged ? editedPrice : null
+              );
             }
             if (nextStatus === "sold" && dbMatch.status !== "sold") {
               soldUpdated += 1;
+            }
+            if (priceChanged) {
+              priceUpdates += 1;
             }
           }
 
           const normalizedCat = normalizeCategory(dbMatch.category, dbMatch.subCategory);
           localCache.set(cacheKey, {
             aiExtracted: true,
+            extractionMethod:
+              dbMatch.extractionMethod === "fast-path" ? "fast-path" : "gemini",
+            contentHash: post.contentHash,
             currency: "ETB",
             channel: dbMatch.channel,
             messageId: dbMatch.messageId,
@@ -838,7 +1105,7 @@ async function runSyncPass(
             brand: dbMatch.brand,
             color: dbMatch.color,
             condition: dbMatch.condition,
-            priceETB: dbMatch.priceETB,
+            priceETB: nextPrice,
             phone: dbMatch.phone,
             location: dbMatch.location,
             status: nextStatus,
@@ -849,26 +1116,35 @@ async function runSyncPass(
 
         const localMatch = localCache.get(cacheKey);
         if (localMatch && localMatch.aiExtracted) {
+          const hashChanged = localMatch.contentHash !== post.contentHash;
           const nextStatus: ListingStatus = isSoldNow ? "sold" : localMatch.status;
-          if (nextStatus === "sold" && localMatch.status !== "sold") {
-            soldUpdated += 1;
-          }
+          const priceChanged =
+            hashChanged &&
+            editedPrice !== null &&
+            localMatch.priceETB !== null &&
+            editedPrice !== localMatch.priceETB;
+          const nextPrice = priceChanged ? editedPrice : localMatch.priceETB;
+
+          if (nextStatus === "sold" && localMatch.status !== "sold") soldUpdated += 1;
+          if (priceChanged) priceUpdates += 1;
+
           const normalizedLocalCat = normalizeCategory(
             localMatch.category,
             localMatch.subCategory
           );
           const updatedLocal: StoredListing = {
             ...localMatch,
+            contentHash: post.contentHash,
             currency: "ETB",
             category: normalizedLocalCat.category,
             subCategory: normalizedLocalCat.subCategory,
             rawCaption: post.rawCaption,
             viewsRaw: post.viewsRaw,
+            priceETB: nextPrice,
             status: nextStatus,
           };
           localCache.set(cacheKey, updatedLocal);
 
-          // If MongoDB was just connected, seed it from local cache without re-spending Gemini tokens!
           if (mongo && shopDoc) {
             await upsertProduct(mongo, {
               shopId: shopDoc._id,
@@ -878,6 +1154,8 @@ async function runSyncPass(
               postUrl: updatedLocal.postUrl,
               title: updatedLocal.title,
               rawCaption: updatedLocal.rawCaption,
+              contentHash: post.contentHash,
+              extractionMethod: updatedLocal.extractionMethod ?? "gemini",
               category: updatedLocal.category,
               subCategory: updatedLocal.subCategory,
               size: updatedLocal.size,
@@ -904,10 +1182,11 @@ async function runSyncPass(
       }
 
       try {
-        if (!ai) {
-          const images = await processListingImages(post, r2);
+        if (!ai && options.aiOnly) {
+          const images = await processListingImages(post, r2, null, webpStats);
           localCache.set(cacheKey, {
             aiExtracted: false,
+            contentHash: post.contentHash,
             channel: post.channel,
             messageId: post.messageId,
             postUrl: post.postUrl,
@@ -920,16 +1199,57 @@ async function runSyncPass(
           continue;
         }
 
-        const primaryImageWebp = await fetchPrimaryImageWebp(post, r2);
-        const extracted = await extractListingWithGemini(ai, post, primaryImageWebp);
+        // P09: Tier-1 Fast Regex Extraction (0 Gemini tokens) when caption is already rich & explicit
+        let extracted: ExtractedListing | null = null;
+        let extractionMethod: "gemini" | "fast-path" = "gemini";
+        let primaryImageWebp: Buffer | null = null;
+
+        if (!options.aiOnly) {
+          const fast = tryFastExtract(post.rawCaption);
+          if (fast.matched) {
+            extracted = fast.listing;
+            extractionMethod = "fast-path";
+          }
+        }
+
+        if (!extracted) {
+          if (!ai) {
+            const images = await processListingImages(post, r2, null, webpStats);
+            localCache.set(cacheKey, {
+              aiExtracted: false,
+              contentHash: post.contentHash,
+              channel: post.channel,
+              messageId: post.messageId,
+              postUrl: post.postUrl,
+              rawCaption: post.rawCaption,
+              postedAt: post.postedAt,
+              viewsRaw: post.viewsRaw,
+              images,
+              sourcePhotoCount: post.photos.length,
+            });
+            continue;
+          }
+
+          primaryImageWebp = await fetchPrimaryImageWebp(post, r2);
+          extracted = await extractListingWithGemini(ai, post, primaryImageWebp);
+          extractionMethod = "gemini";
+        }
+
         if (!extracted.isProduct) {
           continue;
         }
 
-        const images = await processListingImages(post, r2, primaryImageWebp);
+        const images = await processListingImages(
+          post,
+          r2,
+          primaryImageWebp,
+          webpStats
+        );
 
         const storedRecord: StoredListing = {
           aiExtracted: true,
+          extractionMethod,
+          contentHash: post.contentHash,
           currency: "ETB",
           channel: post.channel,
           messageId: post.messageId,
@@ -953,6 +1273,8 @@ async function runSyncPass(
             postUrl: storedRecord.postUrl,
             title: storedRecord.title,
             rawCaption: storedRecord.rawCaption,
+            contentHash: post.contentHash,
+            extractionMethod,
             category: storedRecord.category,
             subCategory: storedRecord.subCategory,
             size: storedRecord.size,
@@ -973,28 +1295,33 @@ async function runSyncPass(
           });
         }
 
-        parsedListings += 1;
+        if (extractionMethod === "fast-path") fastPathParsed += 1;
+        else geminiParsed += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.error(`[error] @${channel}/${post.messageId}: ${message}`);
+        jobErrors.push({ channel, messageId: post.messageId, error: message });
       }
     }
 
     summaries.push({
       channel,
+      pagesFetched: scraped.pagesFetched,
       totalPosts: scraped.totalPosts,
       multiPhotoCount: scraped.multiPhotoCount,
       mergedAlbumPhotos: scraped.mergedAlbumPhotos,
       skippedRedirects: 0,
       skippedInactive: false,
+      skippedCooldown: false,
       candidatesEvaluated: candidates.length,
       reusedCached,
-      parsedListings,
+      fastPathParsed,
+      geminiParsed,
       soldUpdated,
+      priceUpdates,
     });
   }
 
-  // Sort merged local snapshot newest-first and remove any inactive shops from snapshot
   const snapshot = Array.from(localCache.values())
     .filter((item) => !inactive.has(item.channel))
     .sort((a, b) => {
@@ -1006,17 +1333,75 @@ async function runSyncPass(
   await mkdir(dirname(OUTPUT_PATH), { recursive: true });
   await Bun.write(OUTPUT_PATH, JSON.stringify(snapshot, null, 2));
 
+  const totals = summaries.reduce(
+    (acc, s) => ({
+      cached: acc.cached + s.reusedCached,
+      fastPath: acc.fastPath + s.fastPathParsed,
+      gemini: acc.gemini + s.geminiParsed,
+      sold: acc.sold + s.soldUpdated,
+      priceUpdates: acc.priceUpdates + s.priceUpdates,
+      cooldown: acc.cooldown + (s.skippedCooldown ? 1 : 0),
+      redirects: acc.redirects + s.skippedRedirects,
+    }),
+    {
+      cached: 0,
+      fastPath: 0,
+      gemini: 0,
+      sold: 0,
+      priceUpdates: 0,
+      cooldown: 0,
+      redirects: 0,
+    }
+  );
+
+  const finishedAt = new Date();
+  if (mongo) {
+    await recordSyncJob(mongo, {
+      mode: "sync",
+      startedAt,
+      finishedAt,
+      durationMs: finishedAt.getTime() - startedAt.getTime(),
+      channelsTargeted: channels.length,
+      channelsSkippedCooldown: totals.cooldown,
+      channelsSkippedRedirect: totals.redirects,
+      cachedReused: totals.cached,
+      fastPathParsed: totals.fastPath,
+      geminiParsed: totals.gemini,
+      soldFlipped: totals.sold,
+      priceUpdates: totals.priceUpdates,
+      webpUploadedCount: webpStats.uploadedCount,
+      webpTotalBytes: webpStats.totalBytes,
+      errors: jobErrors.slice(0, 50),
+    });
+  }
+
   console.log("\n=== Per-Channel Summary ===");
   for (const s of summaries) {
     if (s.skippedInactive) {
       console.log(`@${s.channel} | SKIPPED (removed/inactive in MongoDB)`);
       continue;
     }
+    if (s.skippedCooldown) {
+      console.log(`@${s.channel} | SKIPPED (health cooldown)`);
+      continue;
+    }
     console.log(
-      `@${s.channel} | posts=${s.totalPosts} | multiPhoto=${s.multiPhotoCount} | mergedAlbums=${s.mergedAlbumPhotos} | redirects=${s.skippedRedirects} | cached=${s.reusedCached} | newParsed=${s.parsedListings} | soldFlipped=${s.soldUpdated} | AI=${ai ? "ON" : "OFF"} | R2=${r2Status} | DB=${mongo ? "ON" : "OFF"}`
+      `@${s.channel} | p=${s.pagesFetched} posts=${s.totalPosts} | multi=${s.multiPhotoCount} merged=${s.mergedAlbumPhotos} | cached=${s.reusedCached} fast=${s.fastPathParsed} gemini=${s.geminiParsed} | sold=${s.soldUpdated} priceEdits=${s.priceUpdates}`
     );
   }
-  console.log(`\nLocal snapshot has ${snapshot.length} listing(s) at ${OUTPUT_PATH}`);
+
+  const totalExtracted = totals.fastPath + totals.gemini;
+  const savedPct =
+    totalExtracted > 0 ? Math.round((totals.fastPath / totalExtracted) * 100) : 0;
+  const avgWebpKB =
+    webpStats.uploadedCount > 0
+      ? Math.round(webpStats.totalBytes / webpStats.uploadedCount / 1024)
+      : 0;
+
+  console.log(
+    `\nTelemetry | Duration: ${Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000)}s | Fast-Path saved ${totals.fastPath}/${totalExtracted} AI calls (${savedPct}%) | Cached: ${totals.cached} | New WebP uploads: ${webpStats.uploadedCount}${avgWebpKB ? ` (avg ${avgWebpKB} KB)` : ""}`
+  );
+  console.log(`Local snapshot has ${snapshot.length} listing(s) at ${OUTPUT_PATH}`);
 }
 
 async function main(): Promise<void> {
@@ -1026,7 +1411,7 @@ async function main(): Promise<void> {
   try {
     if (options.cron) {
       console.log(
-        `[cron] Starting BondaSync worker | sync every ${SYNC_INTERVAL_MIN}m | sold re-poll every ${REPOLL_INTERVAL_HOURS}h`
+        `[cron] Starting Telegram Gebeya worker | sync every ${SYNC_INTERVAL_MIN}m | sold re-poll every ${REPOLL_INTERVAL_HOURS}h`
       );
 
       let running = false;

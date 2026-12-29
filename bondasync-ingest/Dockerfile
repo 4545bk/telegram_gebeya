@@ -5,6 +5,6 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN bun install --production
 
-COPY index.ts db.ts channels.ts normalize.ts tsconfig.json ./
+COPY index.ts db.ts channels.ts normalize.ts extract-fast.ts tsconfig.json ./
 
 CMD ["bun", "run", "index.ts", "--cron"]

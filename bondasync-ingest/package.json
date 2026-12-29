@@ -6,6 +6,7 @@
   "scripts": {
     "ingest": "bun run index.ts",
     "ingest:force": "bun run index.ts --force",
+    "ingest:backfill": "bun run index.ts --backfill=2",
     "repoll-sold": "bun run index.ts --repoll-sold",
     "worker": "bun run index.ts --cron",
     "typecheck": "tsc --noEmit"
