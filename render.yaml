@@ -1,0 +1,31 @@
+services:
+  - type: worker
+    name: bondasync-ingest-worker
+    runtime: docker
+    rootDir: bondasync-ingest
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        value: bondasync-images
+      - key: R2_PUBLIC_BASE_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: bondasync
+      - key: MAX_CANDIDATES_PER_CHANNEL
+        value: "12"
+      - key: SYNC_INTERVAL_MIN
+        value: "25"
+      - key: REPOLL_INTERVAL_HOURS
+        value: "12"

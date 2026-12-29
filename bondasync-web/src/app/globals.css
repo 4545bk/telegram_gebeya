@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --surface: #fafaf8;
+  --ink: #111110;
+  --muted: #64635e;
+  --accent: #0f766e;
+  --border: #e7e5df;
+}
+
+html,
+body {
+  background-color: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

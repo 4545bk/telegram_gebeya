@@ -1,0 +1,23 @@
+{
+  "name": "bondasync-ingest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ingest": "bun run index.ts",
+    "ingest:force": "bun run index.ts --force",
+    "repoll-sold": "bun run index.ts --repoll-sold",
+    "worker": "bun run index.ts --cron",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0",
+    "cheerio": "^1.2.0",
+    "mongodb": "^7.10.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}
