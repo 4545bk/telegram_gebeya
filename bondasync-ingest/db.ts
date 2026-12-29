@@ -1,5 +1,5 @@
 import { MongoClient, type Collection, type Db, type ObjectId } from "mongodb";
-import type { Category, Condition, ListingStatus } from "./normalize";
+import type { Category, Condition, ListingStatus, PostType } from "./normalize";
 
 export type ShopHealthStatus = "healthy" | "degraded" | "cooldown";
 
@@ -43,6 +43,7 @@ export interface ProductDocument {
   rawCaption: string;
   contentHash?: string;
   extractionMethod?: "gemini" | "fast-path" | "scrape-only";
+  postType?: PostType;
   category: Category;
   subCategory: string | null;
   size: string | null;
@@ -54,6 +55,10 @@ export interface ProductDocument {
   currency: "ETB";
   phone: string | null;
   location: string | null;
+  organization?: string | null;
+  deadline?: string | null;
+  employmentType?: string | null;
+  applyUrl?: string | null;
   images: string[];
   sourcePhotoCount: number;
   status: ListingStatus;
@@ -119,6 +124,7 @@ export async function initMongoStore(): Promise<MongoStore | null> {
     products.createIndex({ priceETB: 1 }),
     products.createIndex({ size: 1 }),
     products.createIndex({ category: 1, postedAt: -1 }),
+    products.createIndex({ postType: 1, archived: 1, postedAt: -1 }),
     products.createIndex({ location: 1 }),
     products.createIndex({ archived: 1, status: 1, updatedAt: -1 }),
     products.createIndex(

@@ -5,10 +5,12 @@ import {
   type Category,
   type Condition,
   type ListingStatus,
+  type PostType,
 } from "./normalize";
 
 export interface FastExtractedListing {
   isProduct: true;
+  postType: PostType;
   title: string;
   category: Category;
   subCategory: string | null;
@@ -16,9 +18,13 @@ export interface FastExtractedListing {
   brand: string | null;
   color: string | null;
   condition: Condition;
-  priceETB: number;
+  priceETB: number | null;
   phone: string | null;
   location: string | null;
+  organization: string | null;
+  deadline: string | null;
+  employmentType: string | null;
+  applyUrl: string | null;
   status: ListingStatus;
 }
 
@@ -26,7 +32,7 @@ export type FastExtractResult =
   | { matched: true; listing: FastExtractedListing }
   | { matched: false; reason: string };
 
-const SOLD_REGEX = /sold\s*out|\bsold\b|ተሽጧል|ተሸጧል/i;
+const SOLD_REGEX = /sold\s*out|\bsold\b|ተሽጧል|ተሸጧል|\bclosed\b|\bexpired\b/i;
 
 const KNOWN_BRANDS: Array<{ name: string; pattern: RegExp }> = [
   { name: "Apple", pattern: /\b(?:iphone|ipad|macbook|airpods|apple\s*watch)\b/i },
@@ -76,6 +82,48 @@ const CATEGORY_RULES: Array<{
   { category: "toys", subCategory: "toy", pattern: /\b(?:lego|action\s*figure|plush|rc\s*car|kids\s*toy|dollhouse)\b/i },
 ];
 
+const SECTOR_RULES: Array<{
+  postType: Exclude<PostType, "product">;
+  subCategory: string;
+  pattern: RegExp;
+}> = [
+  {
+    postType: "job",
+    subCategory: "vacancy",
+    pattern: /\b(?:vacancy|we\s*are\s*hiring|now\s*hiring|job\s*title|position\s*:|job\s*opening|salary\s*:|full[\s-]*time|part[\s-]*time|remote\s+job|developer\s+needed|accountant\s+needed)\b|ክፍት\s*የስራ|የስራ\s*ማስታወቂያ/i,
+  },
+  {
+    postType: "opportunity",
+    subCategory: "opportunity",
+    pattern: /\b(?:scholarship|fellowship|grant\s+opportunity|call\s+for\s+applications|internship\s+program|fully\s+funded|tender\s+notice|accelerator|hackathon)\b|ስኮላርሺፕ|ነጻ\s*ትምህርት|ጨረታ/i,
+  },
+  {
+    postType: "real_estate",
+    subCategory: "property",
+    pattern: /\b(?:apartment\s+for\s+(?:rent|sale)|condominium|real\s*estate|bedrooms?\s+(?:apartment|house|villa|condo)|studio\s+for\s+rent|house\s+for\s+(?:rent|sale)|office\s+space|penthouse)\b|ቤት\s*ኪራይ|የሚከራይ\s*ቤት|የሚሸጥ\s*ቤት/i,
+  },
+  {
+    postType: "fitness",
+    subCategory: "fitness",
+    pattern: /\b(?:gym\s+membership|fitness\s+(?:center|club|class|coach)|personal\s+trainer|yoga\s+class|pilates|crossfit|aerobics|zumba|bodybuilding|workout\s+program)\b|ጂም|ፊትነስ/i,
+  },
+  {
+    postType: "event",
+    subCategory: "event",
+    pattern: /\b(?:concert|live\s+music|festival|tech\s+summit|networking\s+event|conference|expo|comedy\s+night|ticket\s*(?:price|:))\b|ኮንሰርት|ዝግጅት/i,
+  },
+  {
+    postType: "education",
+    subCategory: "course",
+    pattern: /\b(?:bootcamp|training\s+program|certification\s+course|ielts|sat\s+prep|coding\s+class|registration\s+open|enroll\s+now|online\s+course)\b|ስልጠና|ኮርስ/i,
+  },
+  {
+    postType: "service",
+    subCategory: "service",
+    pattern: /\b(?:photography\s+service|moving\s+service|cleaning\s+service|plumbing\s+service|car\s+rental|web\s+development\s+service|graphic\s+design\s+service|home\s+tutor|repair\s+service)\b|አገልግሎት/i,
+  },
+];
+
 const COLORS = [
   "Black",
   "White",
@@ -105,7 +153,7 @@ export function extractExplicitPriceETB(caption: string): number | null {
     .replace(/https?:\/\/\S+/gi, " ");
 
   const patterns = [
-    /(?:price|ዋጋ)\s*[:/\-–—]?\s*(\d{1,3}(?:,\d{3})+|\d{3,8})/i,
+    /(?:price|salary|rent|fee|ticket|ዋጋ|ደመወዝ|ኪራይ)\s*[:/\-–—]?\s*(\d{1,3}(?:,\d{3})+|\d{3,8})/i,
     /(\d{1,3}(?:,\d{3})+|\d{3,8})\s*(?:birr|br\b|etb|ብር)/i,
   ];
 
@@ -121,6 +169,9 @@ export function extractExplicitPriceETB(caption: string): number | null {
 }
 
 function extractSizeOrSpec(caption: string): string | null {
+  const bedrooms = caption.match(/\b(\d)\s*(?:bed(?:room)?s?|br\b)/i);
+  if (bedrooms?.[1]) return `${bedrooms[1]} Bed`;
+
   const storage = caption.match(/\b(\d{2,4}\s*(?:GB|TB))\b/i);
   if (storage?.[1]) return storage[1].replace(/\s+/g, "").toUpperCase();
 
@@ -133,6 +184,47 @@ function extractSizeOrSpec(caption: string): string | null {
     return val;
   }
   return null;
+}
+
+function extractOrganization(caption: string): string | null {
+  const match = caption.match(
+    /(?:company|organization|employer|host|gym|school|institute)\s*[:/\-–—]\s*([^\n]{2,60})/i
+  );
+  if (!match?.[1]) return null;
+  return match[1].replace(/https?:\/\/\S+/gi, "").trim().slice(0, 60) || null;
+}
+
+function extractDeadline(caption: string): string | null {
+  const match = caption.match(
+    /(?:deadline|closing\s*date|apply\s*before|event\s*date|date)\s*[:/\-–—]\s*([^\n]{3,40})/i
+  );
+  if (!match?.[1]) return null;
+  return match[1].trim().slice(0, 40) || null;
+}
+
+function extractEmploymentOrMode(
+  caption: string,
+  postType: PostType
+): string | null {
+  if (postType === "real_estate") {
+    if (/\bfor\s+rent\b|ኪራይ/i.test(caption)) return "For Rent";
+    if (/\bfor\s+sale\b|የሚሸጥ/i.test(caption)) return "For Sale";
+  }
+  if (/\bremote\b/i.test(caption)) return "Remote";
+  if (/\bhybrid\b/i.test(caption)) return "Hybrid";
+  if (/\bfull[\s-]*time\b/i.test(caption)) return "Full-time";
+  if (/\bpart[\s-]*time\b/i.test(caption)) return "Part-time";
+  if (/\binternship\b/i.test(caption)) return "Internship";
+  if (/\bcontract\b|\bfreelance\b/i.test(caption)) return "Contract";
+  if (/\bfully\s+funded\b/i.test(caption)) return "Fully Funded";
+  return null;
+}
+
+function extractApplyUrl(caption: string): string | null {
+  const urls = caption.match(/https?:\/\/[^\s<>")]+/gi);
+  if (!urls) return null;
+  const nonTelegram = urls.find((u) => !/^https?:\/\/(?:www\.)?t\.me\//i.test(u));
+  return nonTelegram ? nonTelegram.slice(0, 240) : null;
 }
 
 function extractCondition(caption: string): Condition {
@@ -148,7 +240,15 @@ function extractCondition(caption: string): Condition {
   return "unknown";
 }
 
-function extractCleanTitle(caption: string): string | null {
+function extractCleanTitle(caption: string, allowAmharic = false): string | null {
+  const labeled = caption.match(
+    /(?:job\s*title|position|role|title|vacancy)\s*[:/\-–—]\s*([^\n]{4,80})/i
+  );
+  if (labeled?.[1]) {
+    const clean = labeled[1].replace(/[^\p{L}\p{N}\s'&./+\-]/gu, " ").replace(/\s+/g, " ").trim();
+    if (clean.length >= 4) return clean.length > 68 ? `${clean.slice(0, 65).trim()}…` : clean;
+  }
+
   const lines = caption
     .split("\n")
     .map((l) =>
@@ -164,13 +264,15 @@ function extractCleanTitle(caption: string): string | null {
 
   for (const line of lines) {
     if (line.length < 6 || line.length > 90) continue;
-    if (/^(?:price|size|sold|dm|contact|call|location|delivery|birr|etb|ዋጋ)\b/i.test(line)) {
+    if (/^(?:price|size|sold|dm|contact|call|location|delivery|birr|etb|ዋጋ|company|deadline|salary)\b/i.test(line)) {
       continue;
     }
     if (/^\d[\d,\s.]*(?:birr|br|etb)?$/i.test(line)) continue;
-    // Must contain at least 2 words of Latin letters so English titles stay clean
     const englishWords = line.match(/[a-zA-Z]{2,}/g) ?? [];
     if (englishWords.length >= 2) {
+      return line.length > 68 ? `${line.slice(0, 65).trim()}…` : line;
+    }
+    if (allowAmharic && /[\u1200-\u137f]{3,}/.test(line)) {
       return line.length > 68 ? `${line.slice(0, 65).trim()}…` : line;
     }
   }
@@ -178,13 +280,47 @@ function extractCleanTitle(caption: string): string | null {
 }
 
 /**
- * Tier-1 deterministic extractor. Only succeeds when caption explicitly contains
- * a clean multi-word English product title, an unambiguous non-other category,
- * and an explicit ETB price. Minimalist captions (e.g. "👑1800", "Size XL Price 1000")
- * automatically fall through to Tier-2 Multimodal Gemini Vision.
+ * Tier-1 deterministic extractor.
+ * Handles structured non-product sectors (Jobs, Opportunities, Real Estate, Fitness,
+ * Events, Education, Services) AND explicit shopping products with 0 Gemini tokens.
+ * Minimalist captions automatically fall through to Tier-2 Multimodal Gemini Vision.
  */
 export function tryFastExtract(caption: string): FastExtractResult {
   const priceETB = extractExplicitPriceETB(caption);
+  const phoneMatch = caption.match(/(?:\+?251|0)[79]\d{8}/);
+
+  // 1) Check multi-sector non-product verticals (Jobs, Opportunities, Real Estate, Fitness, etc.)
+  for (const rule of SECTOR_RULES) {
+    if (rule.pattern.test(caption)) {
+      const title = extractCleanTitle(caption, true);
+      if (!title) break;
+      const isRealEstate = rule.postType === "real_estate";
+      return {
+        matched: true,
+        listing: {
+          isProduct: true,
+          postType: rule.postType,
+          title,
+          category: isRealEstate ? "home" : "other",
+          subCategory: rule.subCategory,
+          size: extractSizeOrSpec(caption),
+          brand: null,
+          color: null,
+          condition: "unknown",
+          priceETB,
+          phone: normalizePhoneET(phoneMatch?.[0] ?? null),
+          location: normalizeAddisLocation(null, caption),
+          organization: extractOrganization(caption),
+          deadline: extractDeadline(caption),
+          employmentType: extractEmploymentOrMode(caption, rule.postType),
+          applyUrl: extractApplyUrl(caption),
+          status: SOLD_REGEX.test(caption) ? "sold" : "available",
+        },
+      };
+    }
+  }
+
+  // 2) Shopping / Product fast-path (requires explicit ETB price, clear category & English title)
   if (priceETB === null) {
     return { matched: false, reason: "no-explicit-price" };
   }
@@ -221,12 +357,11 @@ export function tryFastExtract(caption: string): FastExtractResult {
     }
   }
 
-  const phoneMatch = caption.match(/(?:\+?251|0)[79]\d{8}/);
-
   return {
     matched: true,
     listing: {
       isProduct: true,
+      postType: "product",
       title,
       category: matchedCat.category,
       subCategory: matchedCat.subCategory,
@@ -237,6 +372,10 @@ export function tryFastExtract(caption: string): FastExtractResult {
       priceETB,
       phone: normalizePhoneET(phoneMatch?.[0] ?? null),
       location: normalizeAddisLocation(null, caption),
+      organization: null,
+      deadline: null,
+      employmentType: null,
+      applyUrl: null,
       status: SOLD_REGEX.test(caption) ? "sold" : "available",
     },
   };

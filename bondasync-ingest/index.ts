@@ -23,13 +23,16 @@ import {
 import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
 import {
   CATEGORIES,
+  POST_TYPES,
   normalizeAddisLocation,
   normalizeCategory,
   normalizePhoneET,
+  normalizePostType,
   sanitizePriceETB,
   type Category,
   type Condition,
   type ListingStatus,
+  type PostType,
 } from "./normalize";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
@@ -53,6 +56,8 @@ const USER_AGENT =
 
 const CANDIDATE_MARKER_REGEX =
   /\d{3,}|birr|br|etb|ብር|ዋጋ|price|size|gb|ram|ssd|sold|ተሽጧል/i;
+const MULTI_SECTOR_TEXT_MARKER_REGEX =
+  /\b(?:vacancy|hiring|job\s*title|salary|deadline|apply\s*now|scholarship|fellowship|grant|internship|tender|apartment|condominium|bedroom|for\s*rent|gym\s*membership|fitness|personal\s*trainer|concert|festival|summit|conference|bootcamp|course|registration\s*open)\b|ክፍት\s*የስራ|ደመወዝ|ስኮላርሺፕ|ቤት\s*ኪራይ|ጂም|ስልጠና/i;
 const SOLD_CAPTION_REGEX = /sold\s*out|\bsold\b|ተሽጧል|ተሸጧል/i;
 
 interface ScrapedPost {
@@ -81,6 +86,7 @@ interface ChannelScrapeResult {
 
 interface ExtractedListing {
   isProduct: boolean;
+  postType: PostType;
   title: string | null;
   category: Category;
   subCategory: string | null;
@@ -91,6 +97,10 @@ interface ExtractedListing {
   priceETB: number | null;
   phone: string | null;
   location: string | null;
+  organization: string | null;
+  deadline: string | null;
+  employmentType: string | null;
+  applyUrl: string | null;
   status: ListingStatus;
 }
 
@@ -155,6 +165,10 @@ const LISTING_SCHEMA = {
   type: "object",
   properties: {
     isProduct: { type: "boolean" },
+    postType: {
+      type: "string",
+      enum: [...POST_TYPES],
+    },
     title: { type: ["string", "null"] },
     category: {
       type: "string",
@@ -171,6 +185,10 @@ const LISTING_SCHEMA = {
     priceETB: { type: ["number", "null"] },
     phone: { type: ["string", "null"] },
     location: { type: ["string", "null"] },
+    organization: { type: ["string", "null"] },
+    deadline: { type: ["string", "null"] },
+    employmentType: { type: ["string", "null"] },
+    applyUrl: { type: ["string", "null"] },
     status: {
       type: "string",
       enum: ["available", "sold"],
@@ -178,6 +196,7 @@ const LISTING_SCHEMA = {
   },
   required: [
     "isProduct",
+    "postType",
     "title",
     "category",
     "subCategory",
@@ -188,6 +207,10 @@ const LISTING_SCHEMA = {
     "priceETB",
     "phone",
     "location",
+    "organization",
+    "deadline",
+    "employmentType",
+    "applyUrl",
     "status",
   ],
   additionalProperties: false,
@@ -497,10 +520,13 @@ async function scrapeChannel(
 }
 
 function isProductCandidate(post: ScrapedPost): boolean {
+  if (!post.rawCaption) return false;
+  if (post.photos.length > 0 && CANDIDATE_MARKER_REGEX.test(post.rawCaption)) {
+    return true;
+  }
   return (
-    post.photos.length > 0 &&
-    post.rawCaption.length > 0 &&
-    CANDIDATE_MARKER_REGEX.test(post.rawCaption)
+    post.rawCaption.length >= 60 &&
+    MULTI_SECTOR_TEXT_MARKER_REGEX.test(post.rawCaption)
   );
 }
 
@@ -550,23 +576,28 @@ async function extractListingWithGemini(
   primaryImageWebp: Buffer | null
 ): Promise<ExtractedListing> {
   const prompt = [
-    `You extract structured marketplace product listings from an Ethiopian Telegram shopping channel (@${post.channel}) for Telegram Gebeya.`,
-    "Channels can sell ANY product vertical: phones, electronics/laptops, fashion/thrift clothing, shoes/sneakers, furniture, home goods, cosmetics, cars/auto, or toys.",
+    `You extract structured public listings from an Ethiopian Telegram channel (@${post.channel}) for Telegram Gebeya.`,
+    "Channels cover ANY Ethiopian sector: physical products (phones, electronics, fashion, shoes, furniture, cosmetics, cars, toys, home), jobs/vacancies, scholarships/grants/opportunities, real estate/rentals, fitness/gyms, services, events, or education/courses.",
     "Captions are in Amharic, English, or mixed, and often minimalist (sometimes only a price like '👑1800' or 'Size/ XL Price 1000').",
-    "Use BOTH the attached product photo and the caption to return JSON strictly matching the schema.",
+    "Use BOTH the attached photo (if present) and the caption to return JSON strictly matching the schema.",
     "Rules:",
-    "- isProduct: true if the photo shows a physical product for sale (even if the caption is just a price like '👑1800' or a size/spec); false only for text-only announcements, giveaways, or non-product promos.",
-    "- title: concise, specific English product title describing the visible item (e.g. 'iPhone 13 Pro 256GB', 'Puma Black Bomber Jacket', 'L-Shaped Velvet Sofa', 'Adidas Campus Sneakers'). Never write generic 'Product' or 'Clothing item' if visible.",
-    "- category: classify into phones, electronics, fashion, shoes, furniture, cosmetics, cars, toys, home, or other.",
-    "- subCategory: short lowercase subtype (e.g. 'jacket', 'sneakers', 'iphone', 'laptop', 'sofa', 'perfume', 'pants', 'dress', 'bag', 'toy'), else null.",
-    "- size: clothing/shoe size, storage capacity (e.g. '256GB'), or dimensions if stated, else null.",
+    "- isProduct: true if the post offers a real product, job vacancy, opportunity/scholarship, property rental/sale, gym/fitness membership, service, event, or course; false only for random chatter, memes, or non-actionable promos.",
+    "- postType: classify into product, job, opportunity, real_estate, fitness, service, event, or education.",
+    "- title: concise, specific English title describing the item, job role, property, or opportunity.",
+    "- category: for physical goods classify into phones, electronics, fashion, shoes, furniture, cosmetics, cars, toys, home, or other (use 'home' for real_estate and 'other' for jobs/opportunities/fitness/events/services/education).",
+    "- subCategory: short lowercase subtype (e.g. 'jacket', 'sneakers', 'iphone', 'laptop', 'sofa', 'vacancy', 'scholarship', 'apartment', 'gym', 'concert'), else null.",
+    "- size: clothing/shoe size, storage capacity (e.g. '256GB'), or bedrooms (e.g. '2 Bed') if stated, else null.",
     "- brand: brand name from caption or clearly visible logo/label in photo, else null.",
     "- color: primary visible color in English from the photo or caption, else null.",
     '- condition: "new" if brand new/sealed/boxed/አዲስ, "thrift" if bonda/thrift/ቦንዳ, "used" if secondhand electronics/furniture/cars, else "unknown".',
-    "- priceETB: numeric price in Ethiopian Birr (standalone 3-7 digit price numbers like '👑1800' or '45,000' are ETB prices; strip currency words and commas; NEVER return a phone number as price), else null.",
+    "- priceETB: numeric price, monthly salary, rent, or ticket fee in Ethiopian Birr (NEVER return a phone number as price), else null.",
     "- phone: Ethiopian phone number if present (e.g. 09..., 07..., +251...), else null.",
-    "- location: Addis Ababa neighborhood or shop location if mentioned (e.g. Bole, Megenagna, Piassa, Merkato, CMC, 22, Sarbet, Gerji, Jemo), else null.",
-    '- status: "sold" if caption mentions sold, sold out, ተሽጧል, or ተሸጧል; otherwise "available".',
+    "- location: Addis Ababa neighborhood or city if mentioned (e.g. Bole, Megenagna, Piassa, Merkato, CMC, 22, Sarbet, Gerji, Jemo), else null.",
+    "- organization: company, employer, gym, agency, university, or event host if mentioned, else null.",
+    "- deadline: application deadline or event date if stated, else null.",
+    "- employmentType: e.g. 'Full-time', 'Remote', 'Part-time', 'Internship', 'For Rent', 'For Sale', 'Fully Funded', else null.",
+    "- applyUrl: external non-Telegram URL to apply or register if present, else null.",
+    '- status: "sold" if caption mentions sold, sold out, closed, expired, ተሽጧል, or ተሸጧል; otherwise "available".',
     "",
     "Caption:",
     post.rawCaption,
@@ -613,11 +644,16 @@ async function extractListingWithGemini(
 
       return {
         ...parsed,
+        postType: normalizePostType(parsed.postType),
         category,
         subCategory,
         priceETB: sanitizePriceETB(parsed.priceETB),
         phone: normalizePhoneET(parsed.phone),
         location: normalizeAddisLocation(parsed.location, post.rawCaption),
+        organization: parsed.organization?.trim() || null,
+        deadline: parsed.deadline?.trim() || null,
+        employmentType: parsed.employmentType?.trim() || null,
+        applyUrl: parsed.applyUrl?.trim() || null,
         status: SOLD_CAPTION_REGEX.test(post.rawCaption) ? "sold" : parsed.status,
       };
     } catch (error) {
@@ -1109,6 +1145,7 @@ async function runSyncPass(
             images: dbMatch.images,
             sourcePhotoCount: dbMatch.sourcePhotoCount,
             isProduct: dbMatch.isProduct,
+            postType: normalizePostType(dbMatch.postType),
             title: dbMatch.title,
             category: normalizedCat.category,
             subCategory: normalizedCat.subCategory,
@@ -1119,6 +1156,10 @@ async function runSyncPass(
             priceETB: nextPrice,
             phone: dbMatch.phone,
             location: dbMatch.location,
+            organization: dbMatch.organization ?? null,
+            deadline: dbMatch.deadline ?? null,
+            employmentType: dbMatch.employmentType ?? null,
+            applyUrl: dbMatch.applyUrl ?? null,
             status: nextStatus,
           });
           reusedCached += 1;
@@ -1168,6 +1209,7 @@ async function runSyncPass(
               contentHash: post.contentHash,
               extractionMethod: updatedLocal.extractionMethod ?? "gemini",
               category: updatedLocal.category,
+              postType: normalizePostType(updatedLocal.postType),
               subCategory: updatedLocal.subCategory,
               size: updatedLocal.size,
               brand: updatedLocal.brand,
@@ -1177,6 +1219,10 @@ async function runSyncPass(
               currency: "ETB",
               phone: updatedLocal.phone,
               location: updatedLocal.location,
+              organization: updatedLocal.organization ?? null,
+              deadline: updatedLocal.deadline ?? null,
+              employmentType: updatedLocal.employmentType ?? null,
+              applyUrl: updatedLocal.applyUrl ?? null,
               images: updatedLocal.images,
               sourcePhotoCount: updatedLocal.sourcePhotoCount,
               status: updatedLocal.status,
@@ -1287,6 +1333,7 @@ async function runSyncPass(
             contentHash: post.contentHash,
             extractionMethod,
             category: storedRecord.category,
+            postType: normalizePostType(storedRecord.postType),
             subCategory: storedRecord.subCategory,
             size: storedRecord.size,
             brand: storedRecord.brand,
@@ -1296,6 +1343,10 @@ async function runSyncPass(
             currency: "ETB",
             phone: storedRecord.phone,
             location: storedRecord.location,
+            organization: storedRecord.organization ?? null,
+            deadline: storedRecord.deadline ?? null,
+            employmentType: storedRecord.employmentType ?? null,
+            applyUrl: storedRecord.applyUrl ?? null,
             images: storedRecord.images,
             sourcePhotoCount: storedRecord.sourcePhotoCount,
             status: storedRecord.status,

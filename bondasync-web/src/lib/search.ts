@@ -1,4 +1,10 @@
-import { loadCatalog, type CatalogItem, type Category, type ShopSummary } from "./listings";
+import {
+  loadCatalog,
+  type CatalogItem,
+  type Category,
+  type PostType,
+  type ShopSummary,
+} from "./listings";
 
 export type SortMode =
   | "relevance"
@@ -9,6 +15,7 @@ export type SortMode =
 
 export interface SearchQuery {
   q?: string;
+  sector?: string;
   category?: string;
   shop?: string;
   size?: string;
@@ -27,6 +34,7 @@ export interface FacetBucket {
 }
 
 export interface SearchFacets {
+  sectors: Array<{ value: PostType; count: number }>;
   categories: Array<{ value: Category; count: number }>;
   shops: FacetBucket[];
   locations: FacetBucket[];
@@ -74,6 +82,16 @@ const AMHARIC_SYNONYMS: Record<string, string[]> = {
   ሽቶ: ["perfume", "cosmetics"],
   ቦንዳ: ["thrift", "fashion"],
   አዲስ: ["new"],
+  ስራ: ["job", "vacancy", "hiring"],
+  ክፍት: ["job", "vacancy"],
+  ስኮላርሺፕ: ["scholarship", "opportunity", "grant"],
+  ቤት: ["real_estate", "apartment", "house", "home"],
+  ኪራይ: ["rent", "real_estate", "apartment"],
+  ጂም: ["gym", "fitness"],
+  ፊትነስ: ["fitness", "gym", "workout"],
+  ኮርስ: ["course", "education", "bootcamp"],
+  ዝግጅት: ["event", "concert", "festival"],
+  አገልግሎት: ["service"],
 };
 
 export function parseViewsCount(viewsRaw: string | null): number {
@@ -131,6 +149,9 @@ export function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: num
   const titleLower = item.title.toLowerCase();
   const titleWords = titleLower.split(/[^a-z0-9\u1200-\u137f]+/).filter(Boolean);
   const brandLower = (item.brand ?? "").toLowerCase();
+  const orgLower = (item.organization ?? "").toLowerCase();
+  const modeLower = (item.employmentType ?? "").toLowerCase();
+  const sectorLower = (item.postType ?? "product").toLowerCase();
   const catLower = item.category.toLowerCase();
   const subLower = (item.subCategory ?? "").toLowerCase();
   const colorLower = (item.color ?? "").toLowerCase();
@@ -157,7 +178,17 @@ export function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: num
         if (brandLower && brandLower.includes(tok)) {
           bestGroupScore = Math.max(bestGroupScore, 32);
         }
-        if (catLower === tok || subLower === tok || catLower.includes(tok) || subLower.includes(tok)) {
+        if (orgLower && orgLower.includes(tok)) {
+          bestGroupScore = Math.max(bestGroupScore, 30);
+        }
+        if (
+          sectorLower === tok ||
+          (modeLower && modeLower.includes(tok)) ||
+          catLower === tok ||
+          subLower === tok ||
+          catLower.includes(tok) ||
+          subLower.includes(tok)
+        ) {
           bestGroupScore = Math.max(bestGroupScore, 22);
         }
         if (
@@ -209,6 +240,7 @@ export function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: num
 }
 
 export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
+  const sectorMap = new Map<PostType, number>();
   const catMap = new Map<Category, number>();
   const shopMap = new Map<string, number>();
   const locMap = new Map<string, number>();
@@ -217,6 +249,8 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
   let maxPrice = 0;
 
   for (const item of scopeItems) {
+    const sector: PostType = item.postType ?? "product";
+    sectorMap.set(sector, (sectorMap.get(sector) ?? 0) + 1);
     catMap.set(item.category, (catMap.get(item.category) ?? 0) + 1);
     shopMap.set(item.channel, (shopMap.get(item.channel) ?? 0) + 1);
     if (item.location) {
@@ -234,6 +268,9 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
   const sizeOrder = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL"];
 
   return {
+    sectors: Array.from(sectorMap.entries())
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count),
     categories: Array.from(catMap.entries())
       .map(([value, count]) => ({ value, count }))
       .sort((a, b) => b.count - a.count),
@@ -270,6 +307,10 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
 
   const q = params.q?.trim() ?? "";
   const tokenGroups = expandTokens(q);
+  const sector =
+    params.sector && params.sector !== "all"
+      ? params.sector.trim().toLowerCase()
+      : null;
   const category =
     params.category && params.category !== "all"
       ? params.category.trim().toLowerCase()
@@ -297,6 +338,7 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   const scored: Array<{ item: CatalogItem; score: number }> = [];
 
   for (const item of allItems) {
+    if (sector && (item.postType ?? "product") !== sector) continue;
     if (category && item.category !== category) continue;
     if (size && item.size !== size) continue;
     if (location && item.location !== location) continue;

@@ -3,6 +3,27 @@ import path from "node:path";
 import { getMongoDb } from "./mongo";
 import { readLocalOverrides } from "./store-actions";
 
+export const POST_TYPES = [
+  "product",
+  "job",
+  "opportunity",
+  "real_estate",
+  "fitness",
+  "service",
+  "event",
+  "education",
+] as const;
+
+export type PostType = (typeof POST_TYPES)[number];
+
+export function normalizePostType(raw: string | null | undefined): PostType {
+  const val = (raw ?? "").trim().toLowerCase();
+  if ((POST_TYPES as readonly string[]).includes(val)) {
+    return val as PostType;
+  }
+  return "product";
+}
+
 export const CATEGORIES = [
   "phones",
   "electronics",
@@ -49,6 +70,7 @@ interface RawIngestRecord {
   images: string[];
   sourcePhotoCount?: number;
   isProduct?: boolean;
+  postType?: string | null;
   title?: string | null;
   category?: string;
   subCategory?: string | null;
@@ -61,6 +83,10 @@ interface RawIngestRecord {
   currency?: "ETB";
   phone?: string | null;
   location?: string | null;
+  organization?: string | null;
+  deadline?: string | null;
+  employmentType?: string | null;
+  applyUrl?: string | null;
   status?: ListingStatus;
   soldReports?: number;
 }
@@ -76,6 +102,7 @@ export interface CatalogItem {
   images: string[];
   sourcePhotoCount: number;
   aiExtracted: boolean;
+  postType?: PostType;
   title: string;
   category: Category;
   subCategory: string | null;
@@ -89,6 +116,10 @@ export interface CatalogItem {
   currency: "ETB";
   phone: string | null;
   location: string | null;
+  organization?: string | null;
+  deadline?: string | null;
+  employmentType?: string | null;
+  applyUrl?: string | null;
   status: ListingStatus;
   soldReports: number;
 }
@@ -307,6 +338,7 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     images: Array.isArray(raw.images) ? raw.images : [],
     sourcePhotoCount: raw.sourcePhotoCount ?? raw.images?.length ?? 0,
     aiExtracted,
+    postType: normalizePostType(raw.postType),
     title,
     category: mappedCat.category,
     subCategory: mappedCat.subCategory,
@@ -320,6 +352,10 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     currency: "ETB",
     phone,
     location: aiExtracted ? (raw.location ?? null) : null,
+    organization: raw.organization ?? null,
+    deadline: raw.deadline ?? null,
+    employmentType: raw.employmentType ?? null,
+    applyUrl: raw.applyUrl ?? null,
     status,
     soldReports: typeof raw.soldReports === "number" ? raw.soldReports : 0,
   };
@@ -471,7 +507,7 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
           archived: { $ne: true },
         })
         .sort({ postedAt: -1, messageId: -1 })
-        .limit(targetChannel ? 100 : 300)
+        .limit(targetChannel ? 250 : 2000)
         .toArray();
 
       const items = docs.map(normalizeRecord);

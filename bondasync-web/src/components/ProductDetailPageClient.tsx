@@ -29,6 +29,7 @@ import { AnalyticsBeacon } from "./AnalyticsBeacon";
 import { formatConditionLabel, formatETB, formatPostDate, formatRecencyLabel } from "./categories";
 import { useLanguage } from "./LanguageProvider";
 import { ProductCard } from "./ProductCard";
+import { getSectorLabel, SECTOR_META } from "./sectors";
 import { useWatchlist } from "./WatchlistProvider";
 
 interface ProductDetailPageClientProps {
@@ -166,8 +167,26 @@ export function ProductDetailPageClient({
     }
   };
 
+  const postType = item.postType ?? "product";
+  const sectorMeta = SECTOR_META[postType];
+
   const specRows: Array<{ label: string; value: string; tabular?: boolean }> = [
-    { label: "Listed price", value: formatETB(item.priceETB), tabular: true },
+    { label: "Sector", value: getSectorLabel(postType, locale) },
+    {
+      label: postType === "job" ? "Salary" : "Listed price",
+      value:
+        item.priceETB !== null
+          ? formatETB(item.priceETB)
+          : sectorMeta.emptyPriceLabel,
+      tabular: true,
+    },
+    ...(item.organization
+      ? [{ label: "Organization", value: item.organization }]
+      : []),
+    ...(item.employmentType
+      ? [{ label: "Type / mode", value: item.employmentType }]
+      : []),
+    ...(item.deadline ? [{ label: "Deadline / date", value: item.deadline }] : []),
     { label: "Currency", value: "ETB — Ethiopian Birr" },
     ...(formatConditionLabel(item.condition)
       ? [{ label: "Condition", value: formatConditionLabel(item.condition)! }]
@@ -382,9 +401,21 @@ export function ProductDetailPageClient({
                   }}
                   className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
                 >
-                  {t("openOnTelegram")}
+                  {postType === "product" ? t("openOnTelegram") : sectorMeta.ctaLabel}
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </a>
+
+                {item.applyUrl && (
+                  <a
+                    href={item.applyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                  >
+                    Direct link
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                )}
 
                 <button
                   type="button"

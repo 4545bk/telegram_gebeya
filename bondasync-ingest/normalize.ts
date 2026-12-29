@@ -1,3 +1,24 @@
+export const POST_TYPES = [
+  "product",
+  "job",
+  "opportunity",
+  "real_estate",
+  "fitness",
+  "service",
+  "event",
+  "education",
+] as const;
+
+export type PostType = (typeof POST_TYPES)[number];
+
+export function normalizePostType(raw: string | null | undefined): PostType {
+  const val = (raw ?? "").trim().toLowerCase();
+  if ((POST_TYPES as readonly string[]).includes(val)) {
+    return val as PostType;
+  }
+  return "product";
+}
+
 export const CATEGORIES = [
   "phones",
   "electronics",

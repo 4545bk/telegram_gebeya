@@ -91,6 +91,50 @@ describe("Tier-1 deterministic fast-path extractor", () => {
     if (!parsed.matched) return;
     expect(parsed.listing.status).toBe("sold");
     expect(parsed.listing.category).toBe("shoes");
+    expect(parsed.listing.postType).toBe("product");
+  });
+
+  it("classifies Ethiopian Jobs, Opportunities, Real Estate & Fitness without calling Gemini", () => {
+    const job = tryFastExtract(
+      [
+        "Vacancy: Senior Frontend Engineer",
+        "Company: Addis FinTech PLC",
+        "Employment: Remote Full-time",
+        "Salary: 65,000 Birr",
+        "Deadline: Jan 20, 2027",
+        "Location: Bole",
+        "Apply: https://addisfintech.et/careers",
+      ].join("\n")
+    );
+    expect(job.matched).toBe(true);
+    if (job.matched) {
+      expect(job.listing.postType).toBe("job");
+      expect(job.listing.organization).toBe("Addis FinTech PLC");
+      expect(job.listing.employmentType).toBe("Remote");
+      expect(job.listing.priceETB).toBe(65000);
+      expect(job.listing.deadline).toBe("Jan 20, 2027");
+      expect(job.listing.applyUrl).toBe("https://addisfintech.et/careers");
+    }
+
+    const opp = tryFastExtract(
+      "Fully Funded Mastercard Scholarship Program 2027\nDeadline: Feb 10, 2027\nApply at https://scholars.example.org"
+    );
+    expect(opp.matched).toBe(true);
+    if (opp.matched) {
+      expect(opp.listing.postType).toBe("opportunity");
+      expect(opp.listing.employmentType).toBe("Fully Funded");
+    }
+
+    const apt = tryFastExtract(
+      "2 Bedroom Modern Apartment for Rent in CMC\nPrice: 45,000 ETB\nCall 0911223344"
+    );
+    expect(apt.matched).toBe(true);
+    if (apt.matched) {
+      expect(apt.listing.postType).toBe("real_estate");
+      expect(apt.listing.employmentType).toBe("For Rent");
+      expect(apt.listing.size).toBe("2 Bed");
+      expect(apt.listing.location).toBe("CMC");
+    }
   });
 });
 

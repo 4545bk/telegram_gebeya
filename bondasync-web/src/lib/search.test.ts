@@ -110,17 +110,23 @@ describe("Search ranking & facets", () => {
     expect(score).toBeGreaterThan(0);
   });
 
-  it("computes accurate facets and price bounds", () => {
+  it("computes accurate facets, sectors, and price bounds", () => {
     const items = [
-      makeItem({ id: "1", category: "phones", priceETB: 45000, location: "Bole", size: "128GB" }),
-      makeItem({ id: "2", category: "shoes", priceETB: 3200, location: "Bole", size: "42" }),
-      makeItem({ id: "3", category: "shoes", priceETB: 4800, location: "Megenagna", size: "43" }),
+      makeItem({ id: "1", postType: "product", category: "phones", priceETB: 45000, location: "Bole", size: "128GB" }),
+      makeItem({ id: "2", postType: "job", category: "other", organization: "Addis Tech", priceETB: 60000, location: "Bole" }),
+      makeItem({ id: "3", postType: "product", category: "shoes", priceETB: 4800, location: "Megenagna", size: "43" }),
     ];
     const facets = buildFacets(items);
     expect(facets.totalCatalogCount).toBe(3);
-    expect(facets.categories[0]).toEqual({ value: "shoes", count: 2 });
-    expect(facets.priceBounds).toEqual({ min: 3200, max: 45000 });
+    expect(facets.sectors[0]).toEqual({ value: "product", count: 2 });
+    expect(facets.sectors[1]).toEqual({ value: "job", count: 1 });
+    expect(facets.priceBounds).toEqual({ min: 4800, max: 60000 });
     expect(facets.locations[0]).toEqual({ value: "Bole", count: 2 });
+
+    // Amharic job search matches job postType & organization
+    const jobGroups = expandTokens("ስራ");
+    expect(jobGroups[0]).toContain("job");
+    expect(scoreItem(items[1]!, jobGroups, Date.now())).toBeGreaterThan(0);
   });
 });
 

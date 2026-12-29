@@ -12,9 +12,11 @@ import { FilterPanel } from "./FilterPanel";
 import { useLanguage } from "./LanguageProvider";
 import { ProductCard } from "./ProductCard";
 import { ProductDetailSheet } from "./ProductDetailSheet";
+import { getSectorLabel, SECTOR_META, SECTOR_ORDER } from "./sectors";
 
 export interface InitialFilterState {
   q: string;
+  sector?: string;
   category: string;
   shop: string;
   size: string;
@@ -45,6 +47,7 @@ export function CatalogBrowser({
   const [facets, setFacets] = useState(initialSearch.facets);
 
   const [query, setQuery] = useState(initialFilters.q);
+  const [selectedSector, setSelectedSector] = useState(initialFilters.sector ?? "all");
   const [selectedShop, setSelectedShop] = useState(lockedShop ?? initialFilters.shop);
   const [selectedCategory, setSelectedCategory] = useState(initialFilters.category);
   const [selectedSize, setSelectedSize] = useState(initialFilters.size);
@@ -81,6 +84,7 @@ export function CatalogBrowser({
     (cursorVal = 0) => {
       const sp = new URLSearchParams();
       if (query.trim()) sp.set("q", query.trim());
+      if (selectedSector !== "all") sp.set("sector", selectedSector);
       if (selectedCategory !== "all") sp.set("category", selectedCategory);
       const effectiveShop = lockedShop ?? (selectedShop !== "all" ? selectedShop : "");
       if (effectiveShop) sp.set("shop", effectiveShop);
@@ -95,6 +99,7 @@ export function CatalogBrowser({
     },
     [
       query,
+      selectedSector,
       selectedCategory,
       lockedShop,
       selectedShop,
@@ -115,6 +120,7 @@ export function CatalogBrowser({
     const next = new URLSearchParams();
 
     if (query.trim()) next.set("q", query.trim());
+    if (selectedSector !== "all") next.set("sector", selectedSector);
     if (selectedCategory !== "all") next.set("category", selectedCategory);
     if (!lockedShop && selectedShop !== "all") next.set("shop", selectedShop);
     if (selectedSize !== "all") next.set("size", selectedSize);
@@ -128,6 +134,7 @@ export function CatalogBrowser({
     window.history.replaceState(null, "", `${url.pathname}${qs ? `?${qs}` : ""}${url.hash}`);
   }, [
     query,
+    selectedSector,
     selectedCategory,
     lockedShop,
     selectedShop,
@@ -319,6 +326,7 @@ export function CatalogBrowser({
 
   const resetFilters = () => {
     setQuery("");
+    setSelectedSector("all");
     setSelectedShop(lockedShop ?? "all");
     setSelectedCategory("all");
     setSelectedLocation("all");
@@ -342,13 +350,87 @@ export function CatalogBrowser({
 
   const hasActiveFilters =
     query.trim().length > 0 ||
+    selectedSector !== "all" ||
     selectedCategory !== "all" ||
     activeFilterCount > 0;
 
+  const sectorCountMap = useMemo(
+    () => new Map(facets.sectors.map((s) => [s.value, s.count])),
+    [facets.sectors]
+  );
+  const visibleSectors = useMemo(
+    () =>
+      SECTOR_ORDER.filter(
+        (s) =>
+          (sectorCountMap.get(s) ?? 0) > 0 ||
+          s === "product" ||
+          s === "job" ||
+          s === "opportunity" ||
+          s === "real_estate" ||
+          s === "fitness"
+      ),
+    [sectorCountMap]
+  );
+
   return (
     <div className="space-y-5">
-      {/* Category Chip Rail */}
-      {facets.categories.length > 1 && (
+      {/* P32: Universal Multi-Sector Switcher */}
+      {!lockedShop && (
+        <div
+          role="group"
+          aria-label="Filter by sector"
+          className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0"
+        >
+          <button
+            type="button"
+            aria-pressed={selectedSector === "all"}
+            onClick={() => setSelectedSector("all")}
+            className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+              selectedSector === "all"
+                ? "border-ink bg-ink text-surface"
+                : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
+            }`}
+          >
+            <span>{locale === "am" ? "ሁሉም ዘርፎች" : "Everything"}</span>
+            <span className="tabular-nums opacity-75">
+              {facets.totalCatalogCount}
+            </span>
+          </button>
+
+          {visibleSectors.map((sec) => {
+            const meta = SECTOR_META[sec];
+            const Icon = meta.icon;
+            const count = sectorCountMap.get(sec) ?? 0;
+            const active = selectedSector === sec;
+            return (
+              <button
+                key={sec}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setSelectedSector(sec);
+                  if (sec !== "product") setSelectedCategory("all");
+                }}
+                className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? "border-ink bg-ink text-surface"
+                    : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{getSectorLabel(sec, locale)}</span>
+                {count > 0 && (
+                  <span className="tabular-nums opacity-75">{count}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Category Chip Rail (shown for All or Shopping sector) */}
+      {(selectedSector === "all" || selectedSector === "product") &&
+        facets.categories.length > 1 && (
         <div
           role="group"
           aria-label="Filter by category"

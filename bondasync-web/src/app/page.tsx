@@ -69,6 +69,7 @@ interface HomePageProps {
 export default async function HomePage({ searchParams }: HomePageProps) {
   const sp = await searchParams;
   const q = pickStr(sp.q).trim();
+  const sector = pickStr(sp.sector).trim().toLowerCase() || "all";
   const category = pickStr(sp.category).trim().toLowerCase() || "all";
   const shop = pickStr(sp.shop).trim().toLowerCase() || "all";
   const size = pickStr(sp.size).trim() || "all";
@@ -87,6 +88,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const initialSearch = await searchCatalog({
     q: q || undefined,
+    sector,
     category,
     shop,
     size,
@@ -103,7 +105,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
   const categoryCount = facets.categories.length;
 
-  const isLandingView = !q && category === "all" && shop === "all";
+  const isLandingView = !q && sector === "all" && category === "all" && shop === "all";
   const freshDrops = isLandingView ? selectFreshDrops(initialSearch.items, 10) : [];
   const priceDrops = isLandingView
     ? initialSearch.items
@@ -118,6 +120,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const initialFilters: InitialFilterState = {
     q,
+    sector,
     category,
     shop,
     size,
