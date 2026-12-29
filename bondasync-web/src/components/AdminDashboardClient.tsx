@@ -7,6 +7,7 @@ import {
   BarChart3,
   Check,
   ExternalLink,
+  KeyRound,
   Loader2,
   Lock,
   LogOut,
@@ -98,6 +99,11 @@ export function AdminDashboardClient({
 
   const [mutatingShop, setMutatingShop] = useState<string | null>(null);
   const [shopFilter, setShopFilter] = useState("");
+  const [magicLinkInfo, setMagicLinkInfo] = useState<{
+    channel: string;
+    url: string;
+    copied: boolean;
+  } | null>(null);
 
   const fetchOverview = useCallback(async () => {
     setLoading(true);
@@ -203,6 +209,31 @@ export function AdminDashboardClient({
       });
       if (res.ok) {
         await fetchOverview();
+      }
+    } finally {
+      setMutatingShop(null);
+    }
+  };
+
+  const generateMagicLink = async (channel: string) => {
+    setMutatingShop(channel);
+    try {
+      const res = await fetch(
+        `/api/admin/shops/${encodeURIComponent(channel)}/magic-link`,
+        { method: "POST" }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        loginUrl?: string;
+      };
+      if (res.ok && data.loginUrl) {
+        let copied = false;
+        try {
+          await navigator.clipboard.writeText(data.loginUrl);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+        setMagicLinkInfo({ channel, url: data.loginUrl, copied });
       }
     } finally {
       setMutatingShop(null);
@@ -513,6 +544,39 @@ export function AdminDashboardClient({
           />
         </div>
 
+        {magicLinkInfo && (
+          <div
+            role="status"
+            className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/30 bg-accent-soft/60 px-4 py-3 text-xs"
+          >
+            <div className="min-w-0">
+              <p className="font-semibold text-accent">
+                15-min Merchant OS login link for @{magicLinkInfo.channel}
+                {magicLinkInfo.copied ? " (copied to clipboard!)" : ""}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11px] text-ink-2">
+                {magicLinkInfo.url}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <a
+                href={magicLinkInfo.url}
+                className="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 text-[11px] font-semibold text-accent-ink hover:bg-accent-hover"
+              >
+                Open Portal
+              </a>
+              <button
+                type="button"
+                onClick={() => setMagicLinkInfo(null)}
+                aria-label="Dismiss login link"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink-2 hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-left text-xs">
             <thead>
@@ -578,6 +642,16 @@ export function AdminDashboardClient({
                   </td>
                   <td className="py-3 pl-3">
                     <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={mutatingShop === shop.channel}
+                        onClick={() => void generateMagicLink(shop.channel)}
+                        title="Generate 15-minute Merchant OS login link"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-accent/30 bg-accent-soft/60 px-2.5 text-[11px] font-semibold text-accent hover:bg-accent-soft disabled:opacity-60"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                        Login link
+                      </button>
                       <Link
                         href={`/s/${encodeURIComponent(shop.channel)}/insights`}
                         title="Merchant Insights Pitch Card"

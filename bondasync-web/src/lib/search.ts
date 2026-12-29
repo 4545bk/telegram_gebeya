@@ -567,6 +567,11 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   }
 
   scored.sort((a, b) => {
+    // Respect merchant-pinned listings first on their own /s/[shop] storefront
+    if (shopScope && (effectiveSort === "newest" || effectiveSort === "relevance")) {
+      const pinDiff = Number(b.item.pinned === true) - Number(a.item.pinned === true);
+      if (pinDiff !== 0) return pinDiff;
+    }
     if (effectiveSort === "price_asc") {
       return (
         (a.item.priceETB ?? Number.MAX_SAFE_INTEGER) -

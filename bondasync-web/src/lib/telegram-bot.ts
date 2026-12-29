@@ -1,4 +1,5 @@
 import { invalidateCatalogCache } from "./listings";
+import { createMerchantMagicToken } from "./merchant-auth";
 import { getMongoDb } from "./mongo";
 import { searchCatalog } from "./search";
 
@@ -163,6 +164,7 @@ export async function handleBotMessage(
       "• /alert <keyword> [maxETB] — Get notified when matching items drop (e.g. /alert iphone 75000)",
       "• /alerts — View or clear your active alerts (/alerts clear)",
       "• /verify @yourchannel — 1-tap merchant verification (add this bot as channel admin first)",
+      "• /login @yourchannel — Get a 1-tap magic login link to your /merchant dashboard",
       "",
       "Tip: Type our @bot username in ANY chat to search products inline!",
     ].join("\n");
@@ -414,6 +416,62 @@ export async function handleBotMessage(
       ].join("\n"),
     });
     return { ok: true, command: "verify_success" };
+  }
+
+  // /login @channel — Passwordless 1-tap Merchant OS magic link
+  if (/^\/login\b/i.test(text)) {
+    const rawHandle = text
+      .replace(/^\/login(?:@\w+)?\s*/i, "")
+      .trim()
+      .replace(/^https?:\/\/(?:www\.)?t\.me\//i, "")
+      .replace(/^@+/, "")
+      .split(/[/?#\s]/)[0]
+      ?.toLowerCase();
+
+    if (!rawHandle || !/^[a-z0-9_]{3,64}$/.test(rawHandle)) {
+      await callTelegramApi("sendMessage", {
+        chat_id: chatId,
+        text: "Usage: /login @yourchannel\nWe will verify you are an admin of @yourchannel and send a 1-tap login link.",
+      });
+      return { ok: true, command: "login_help" };
+    }
+
+    const userId = message.from?.id;
+    if (!userId) return { ok: true, command: "login_no_user" };
+
+    const adminsRes = await callTelegramApi<
+      Array<{ user?: { id: number }; status?: string }>
+    >("getChatAdministrators", { chat_id: `@${rawHandle}` });
+
+    const isAdmin =
+      adminsRes.ok &&
+      Array.isArray(adminsRes.result) &&
+      adminsRes.result.some(
+        (m) =>
+          m.user?.id === userId &&
+          (m.status === "creator" || m.status === "administrator")
+      );
+
+    if (!isAdmin) {
+      await callTelegramApi("sendMessage", {
+        chat_id: chatId,
+        text: `Could not confirm admin access on @${rawHandle}. Add this bot as an Admin on @${rawHandle} first, then send /login @${rawHandle}.`,
+      });
+      return { ok: true, command: "login_denied" };
+    }
+
+    const token = createMerchantMagicToken(rawHandle);
+    if (!token) return { ok: true, command: "login_config_error" };
+    const magicUrl = `${SITE_URL}/api/merchant/auth?token=${encodeURIComponent(token)}`;
+
+    await callTelegramApi("sendMessage", {
+      chat_id: chatId,
+      text: `🔐 Your 15-minute Merchant OS login link for @${rawHandle} is ready. Tap below to edit your store, prices, and inventory:`,
+      reply_markup: {
+        inline_keyboard: [[{ text: `Open @${rawHandle} Merchant Portal`, url: magicUrl }]],
+      },
+    });
+    return { ok: true, command: "login_sent" };
   }
 
   return { ok: true, command: "unhandled" };

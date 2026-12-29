@@ -4,6 +4,12 @@ import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { detectConciergeIntent } from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
+import {
+  createMerchantMagicToken,
+  createMerchantSessionToken,
+  verifyMerchantMagicToken,
+  verifyMerchantSessionToken,
+} from "./merchant-auth";
 import { annotateMarketDeals } from "./price-intel";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
@@ -266,5 +272,45 @@ describe("AI Personalization Feed & Gebeya Concierge (P37-P40)", () => {
     expect(deal?.marketMedianETB).toBe(50000);
     expect(deal?.dealPercentBelowMedian).toBe(30);
     expect(pricey?.dealPercentBelowMedian).toBeNull();
+  });
+});
+
+describe("Merchant OS HMAC magic & session tokens (P45)", () => {
+  it("creates, verifies, and rejects tampered, expired, or wrong-kind tokens", () => {
+    const prevSecret = process.env.MERCHANT_AUTH_SECRET;
+    process.env.MERCHANT_AUTH_SECRET = "test_merchant_signing_secret_12345";
+    try {
+      const t0 = 1_750_000_000_000;
+      const magic = createMerchantMagicToken("@BinaBonda", t0);
+      expect(magic).not.toBeNull();
+      expect(verifyMerchantMagicToken(magic ?? undefined, t0 + 60_000)).toEqual({
+        channel: "binabonda",
+      });
+      // Expired after 15 minutes
+      expect(
+        verifyMerchantMagicToken(magic ?? undefined, t0 + 20 * 60 * 1000)
+      ).toBeNull();
+      // Tampered payload rejected
+      const tampered = (magic ?? "").replace("binabonda", "otherchan");
+      expect(verifyMerchantMagicToken(tampered, t0 + 1000)).toBeNull();
+      // Magic token cannot be reused as session cookie
+      expect(verifyMerchantSessionToken(magic ?? undefined, t0 + 1000)).toBeNull();
+
+      // Session token works for 14 days
+      const session = createMerchantSessionToken("binabonda", t0);
+      expect(session).not.toBeNull();
+      expect(
+        verifyMerchantSessionToken(session ?? undefined, t0 + 7 * 24 * 60 * 60 * 1000)
+      ).toEqual({ channel: "binabonda" });
+      expect(
+        verifyMerchantSessionToken(session ?? undefined, t0 + 15 * 24 * 60 * 60 * 1000)
+      ).toBeNull();
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.MERCHANT_AUTH_SECRET;
+      } else {
+        process.env.MERCHANT_AUTH_SECRET = prevSecret;
+      }
+    }
   });
 });

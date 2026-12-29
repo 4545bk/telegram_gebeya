@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, Zap } from "lucide-react";
+import { ArrowLeft, Clock, MapPin, Megaphone, Phone, Truck, Zap } from "lucide-react";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import { formatRecencyLabel } from "@/components/categories";
@@ -143,6 +143,14 @@ export default async function ShopStorefrontPage({
 
       {/* Storefront Profile Banner */}
       <section aria-label="Storefront profile" className="border-b border-line bg-surface">
+        {summary.announcement && (
+          <div className="border-b border-accent/20 bg-accent-soft/70">
+            <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 text-xs font-medium text-accent sm:px-6">
+              <Megaphone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <p className="min-w-0 truncate">{summary.announcement}</p>
+            </div>
+          </div>
+        )}
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6">
           <Link
             href="/"
@@ -208,6 +216,29 @@ export default async function ShopStorefrontPage({
                   </p>
                 )}
 
+                {(summary.location || summary.businessHours || summary.deliveryNote) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
+                    {summary.location && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                        {summary.location}
+                      </span>
+                    )}
+                    {summary.businessHours && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                        {summary.businessHours}
+                      </span>
+                    )}
+                    {summary.deliveryNote && (
+                      <span className="inline-flex items-center gap-1">
+                        <Truck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                        {summary.deliveryNote}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <p className="mt-1.5 text-sm text-ink-2 tabular-nums">
                   <strong className="font-semibold text-ink">
                     {summary.availableCount}
@@ -228,6 +259,15 @@ export default async function ShopStorefrontPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {summary.phone && (
+                <a
+                  href={`tel:${summary.phone.replace(/\s+/g, "")}`}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
+                >
+                  <Phone className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span className="tabular-nums">{summary.phone}</span>
+                </a>
+              )}
               <FollowButton channel={summary.channel} />
               <ShopHeaderActions channel={summary.channel} />
             </div>

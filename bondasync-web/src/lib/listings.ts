@@ -89,6 +89,7 @@ interface RawIngestRecord {
   employmentType?: string | null;
   applyUrl?: string | null;
   status?: ListingStatus;
+  pinned?: boolean;
   soldReports?: number;
 }
 
@@ -124,6 +125,7 @@ export interface CatalogItem {
   employmentType?: string | null;
   applyUrl?: string | null;
   status: ListingStatus;
+  pinned?: boolean;
   soldReports: number;
 }
 
@@ -131,6 +133,11 @@ export interface ShopSummary {
   channel: string;
   name: string;
   bio: string | null;
+  phone?: string | null;
+  location?: string | null;
+  deliveryNote?: string | null;
+  announcement?: string | null;
+  businessHours?: string | null;
   claimed: boolean;
   featured: boolean;
   botConnected: boolean;
@@ -360,6 +367,7 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     employmentType: raw.employmentType ?? null,
     applyUrl: raw.applyUrl ?? null,
     status,
+    pinned: raw.pinned === true,
     soldReports: typeof raw.soldReports === "number" ? raw.soldReports : 0,
   };
 }
@@ -371,6 +379,11 @@ export function buildShopSummaries(
     {
       name?: string;
       bio?: string | null;
+      phone?: string | null;
+      location?: string | null;
+      deliveryNote?: string | null;
+      announcement?: string | null;
+      businessHours?: string | null;
       claimed?: boolean;
       featured?: boolean;
       botConnected?: boolean;
@@ -405,6 +418,11 @@ export function buildShopSummaries(
         channel,
         name: meta?.name?.trim() || `@${channel}`,
         bio: meta?.bio ?? null,
+        phone: meta?.phone ?? null,
+        location: meta?.location ?? null,
+        deliveryNote: meta?.deliveryNote ?? null,
+        announcement: meta?.announcement ?? null,
+        businessHours: meta?.businessHours ?? null,
         claimed: meta?.claimed === true,
         featured: meta?.featured === true,
         botConnected: meta?.botConnected === true,
@@ -470,6 +488,11 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         telegramHandle: string;
         name?: string;
         bio?: string | null;
+        phone?: string | null;
+        location?: string | null;
+        deliveryNote?: string | null;
+        announcement?: string | null;
+        businessHours?: string | null;
         claimed?: boolean;
         featured?: boolean;
         syncMode?: string;
@@ -491,6 +514,11 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
           {
             name: s.name,
             bio: s.bio ?? null,
+            phone: s.phone ?? null,
+            location: s.location ?? null,
+            deliveryNote: s.deliveryNote ?? null,
+            announcement: s.announcement ?? null,
+            businessHours: s.businessHours ?? null,
             claimed: s.claimed === true,
             featured: s.featured === true,
             botConnected: s.botConnected === true || s.syncMode === "bot",
@@ -642,6 +670,11 @@ export async function loadProductWithSimilar(
         telegramHandle: string;
         name?: string;
         bio?: string | null;
+        phone?: string | null;
+        location?: string | null;
+        deliveryNote?: string | null;
+        announcement?: string | null;
+        businessHours?: string | null;
         claimed?: boolean;
         featured?: boolean;
         syncMode?: string;
@@ -697,6 +730,11 @@ export async function loadProductWithSimilar(
           {
             name: shopDoc?.name,
             bio: shopDoc?.bio ?? null,
+            phone: shopDoc?.phone ?? null,
+            location: shopDoc?.location ?? null,
+            deliveryNote: shopDoc?.deliveryNote ?? null,
+            announcement: shopDoc?.announcement ?? null,
+            businessHours: shopDoc?.businessHours ?? null,
             claimed: shopDoc?.claimed === true,
             featured: shopDoc?.featured === true,
             botConnected:
