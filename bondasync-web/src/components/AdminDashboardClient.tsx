@@ -1,0 +1,690 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  BarChart3,
+  Check,
+  ExternalLink,
+  Loader2,
+  Lock,
+  LogOut,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Star,
+  Store,
+  X,
+  Zap,
+} from "lucide-react";
+
+interface AdminShopRow {
+  channel: string;
+  name: string;
+  isActive: boolean;
+  claimed: boolean;
+  featured: boolean;
+  botConnected: boolean;
+  claimContact: string | null;
+  claimRequestedAt: string | null;
+  healthStatus: string;
+  consecutiveFailures: number;
+  backoffUntil: string | null;
+  lastError: string | null;
+  lastSyncedAt: string | null;
+  totalProducts: number;
+  availableProducts: number;
+}
+
+interface SyncJobRow {
+  id: string;
+  mode: string;
+  startedAt: string | null;
+  durationMs: number;
+  channelsTargeted: number;
+  channelsSkippedCooldown: number;
+  fastPathParsed: number;
+  geminiParsed: number;
+  cachedReused: number;
+  soldFlipped: number;
+  webpUploadedCount: number;
+  errorCount: number;
+}
+
+interface AdminOverview {
+  shops: AdminShopRow[];
+  pendingClaims: AdminShopRow[];
+  recentSyncJobs: SyncJobRow[];
+  analytics7d: {
+    shopViews: number;
+    productViews: number;
+    telegramClicks: number;
+  };
+}
+
+interface AdminDashboardClientProps {
+  configured: boolean;
+  initialAuthenticated: boolean;
+}
+
+export function AdminDashboardClient({
+  configured,
+  initialAuthenticated,
+}: AdminDashboardClientProps) {
+  const [authenticated, setAuthenticated] = useState(initialAuthenticated);
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [newChannel, setNewChannel] = useState("");
+  const [newFeatured, setNewFeatured] = useState(false);
+  const [addBusy, setAddBusy] = useState(false);
+  const [addFeedback, setAddFeedback] = useState<string | null>(null);
+
+  const [mutatingShop, setMutatingShop] = useState<string | null>(null);
+  const [shopFilter, setShopFilter] = useState("");
+
+  const fetchOverview = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as AdminOverview;
+      setOverview(data);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Failed to load dashboard");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authenticated) {
+      void fetchOverview();
+    }
+  }, [authenticated, fetchOverview]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setAuthError(data.error ?? "Invalid password.");
+        return;
+      }
+      setPassword("");
+      setAuthenticated(true);
+    } catch {
+      setAuthError("Network error while signing in.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/admin/auth", { method: "DELETE" });
+    setAuthenticated(false);
+    setOverview(null);
+  };
+
+  const handleAddChannel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddFeedback(null);
+    if (!newChannel.trim()) return;
+    setAddBusy(true);
+    try {
+      const res = await fetch("/api/admin/shops", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: newChannel.trim(),
+          featured: newFeatured,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        channel?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAddFeedback(data.error ?? "Could not add channel.");
+        return;
+      }
+      setNewChannel("");
+      setNewFeatured(false);
+      setAddFeedback(
+        `Added @${data.channel} to MongoDB. It will sync automatically on the next ingest run.`
+      );
+      await fetchOverview();
+    } finally {
+      setAddBusy(false);
+    }
+  };
+
+  const patchShop = async (
+    channel: string,
+    payload: Record<string, boolean>
+  ) => {
+    setMutatingShop(channel);
+    try {
+      const res = await fetch(`/api/admin/shops/${encodeURIComponent(channel)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        await fetchOverview();
+      }
+    } finally {
+      setMutatingShop(null);
+    }
+  };
+
+  if (!configured) {
+    return (
+      <main id="main-content" className="mx-auto max-w-lg px-4 py-16">
+        <div className="rounded-3xl border border-line bg-surface p-6 text-sm sm:p-8">
+          <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-gold-soft text-gold">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 font-display text-2xl font-semibold text-ink">
+            Admin password not set
+          </h1>
+          <p className="mt-2 leading-relaxed text-ink-2">
+            Add <code className="rounded bg-surface-2 px-1.5 py-0.5 font-semibold text-ink">ADMIN_PASSWORD</code>{" "}
+            (minimum 6 characters) to{" "}
+            <code className="rounded bg-surface-2 px-1.5 py-0.5 font-semibold text-ink">.env.local</code>{" "}
+            and your Vercel Environment Variables, then restart/redeploy to unlock the Telegram Gebeya Ops Dashboard.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <main id="main-content" className="mx-auto max-w-md px-4 py-16">
+        <form
+          onSubmit={(e) => void handleLogin(e)}
+          className="rounded-3xl border border-line bg-surface p-6 sm:p-8"
+        >
+          <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 font-display text-2xl font-semibold text-ink">
+            Telegram Gebeya Ops
+          </h1>
+          <p className="mt-1 text-sm text-ink-2">
+            Sign in to verify merchant claims, monitor sync health, and add channels.
+          </p>
+
+          <div className="mt-5">
+            <label
+              htmlFor="admin-password"
+              className="block text-xs font-semibold text-ink"
+            >
+              Admin password
+            </label>
+            <input
+              id="admin-password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1.5 min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3.5 text-sm text-ink focus:border-accent focus:bg-surface"
+            />
+          </div>
+
+          {authError && (
+            <p role="alert" className="mt-3 text-xs font-semibold text-danger">
+              {authError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={authBusy}
+            className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-60"
+          >
+            {authBusy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            Sign in to Ops Dashboard
+          </button>
+        </form>
+      </main>
+    );
+  }
+
+  const shops = overview?.shops ?? [];
+  const activeCount = shops.filter((s) => s.isActive).length;
+  const unhealthyCount = shops.filter((s) => s.consecutiveFailures > 0).length;
+  const filteredShops = shopFilter.trim()
+    ? shops.filter(
+        (s) =>
+          s.channel.includes(shopFilter.trim().toLowerCase()) ||
+          s.name.toLowerCase().includes(shopFilter.trim().toLowerCase())
+      )
+    : shops;
+
+  return (
+    <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-accent">Operations</p>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            Telegram Gebeya Admin
+          </h1>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void fetchOverview()}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-xs font-semibold text-ink-2 transition-colors hover:border-danger hover:text-danger"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            Sign out
+          </button>
+        </div>
+      </div>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-6 rounded-2xl border border-danger/30 bg-danger-soft p-4 text-xs font-medium text-danger"
+        >
+          {loadError}
+        </div>
+      )}
+
+      {/* Top KPI Row */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="text-xs text-ink-2">Active shops</p>
+          <p className="mt-1 font-display text-2xl font-bold text-ink tabular-nums">
+            {activeCount} / {shops.length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="text-xs text-ink-2">Pending claims</p>
+          <p className="mt-1 font-display text-2xl font-bold text-gold tabular-nums">
+            {overview?.pendingClaims.length ?? 0}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="text-xs text-ink-2">Channel issues</p>
+          <p
+            className={`mt-1 font-display text-2xl font-bold tabular-nums ${
+              unhealthyCount > 0 ? "text-danger" : "text-accent"
+            }`}
+          >
+            {unhealthyCount}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="text-xs text-ink-2">7d views</p>
+          <p className="mt-1 font-display text-2xl font-bold text-ink tabular-nums">
+            {(overview?.analytics7d.shopViews ?? 0) +
+              (overview?.analytics7d.productViews ?? 0)}
+          </p>
+        </div>
+        <div className="col-span-2 rounded-2xl border border-accent/30 bg-accent-soft/60 p-4 sm:col-span-1">
+          <p className="text-xs font-semibold text-accent">7d Telegram clicks</p>
+          <p className="mt-1 font-display text-2xl font-bold text-accent tabular-nums">
+            {overview?.analytics7d.telegramClicks ?? 0}
+          </p>
+        </div>
+      </div>
+
+      {/* Add Channel + Pending Claims */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <section className="rounded-3xl border border-line bg-surface p-5 lg:col-span-5">
+          <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <Plus className="h-4 w-4 text-accent" aria-hidden="true" />
+            Add public Telegram channel
+          </h2>
+          <p className="mt-1 text-xs text-ink-2">
+            No code deploy needed. Added channels are picked up automatically by the
+            next scheduled ingest run.
+          </p>
+
+          <form onSubmit={(e) => void handleAddChannel(e)} className="mt-4 space-y-3">
+            <div>
+              <label
+                htmlFor="new-channel-handle"
+                className="block text-xs font-semibold text-ink"
+              >
+                Channel handle or t.me link
+              </label>
+              <input
+                id="new-channel-handle"
+                type="text"
+                value={newChannel}
+                onChange={(e) => setNewChannel(e.target.value)}
+                placeholder="@addisphones or https://t.me/addisphones"
+                className="mt-1 min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:bg-surface"
+              />
+            </div>
+
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-xs font-medium text-ink">
+              <input
+                type="checkbox"
+                checked={newFeatured}
+                onChange={(e) => setNewFeatured(e.target.checked)}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+              Mark as Featured Storefront on homepage
+            </label>
+
+            <button
+              type="submit"
+              disabled={addBusy}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-60"
+            >
+              {addBusy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              Add channel to sync queue
+            </button>
+
+            {addFeedback && (
+              <p role="status" className="text-xs font-medium text-accent">
+                {addFeedback}
+              </p>
+            )}
+          </form>
+        </section>
+
+        <section className="rounded-3xl border border-line bg-surface p-5 lg:col-span-7">
+          <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <ShieldCheck className="h-4 w-4 text-gold" aria-hidden="true" />
+            Pending merchant claims ({overview?.pendingClaims.length ?? 0})
+          </h2>
+
+          {!overview || overview.pendingClaims.length === 0 ? (
+            <p className="mt-4 rounded-2xl border border-dashed border-line-strong bg-surface-2/40 p-6 text-center text-xs text-ink-2">
+              No pending claim requests right now.
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-line">
+              {overview.pendingClaims.map((claim) => (
+                <li
+                  key={claim.channel}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/s/${encodeURIComponent(claim.channel)}`}
+                      className="text-sm font-semibold text-ink hover:text-accent hover:underline"
+                      translate="no"
+                    >
+                      @{claim.channel}
+                    </Link>
+                    <p className="text-xs text-ink-2">
+                      Contact: <strong className="text-ink">{claim.claimContact}</strong>
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={mutatingShop === claim.channel}
+                      onClick={() =>
+                        void patchShop(claim.channel, { approveClaim: true })
+                      }
+                      className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={mutatingShop === claim.channel}
+                      onClick={() =>
+                        void patchShop(claim.channel, { rejectClaim: true })
+                      }
+                      className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-danger/30 bg-danger-soft px-3 text-xs font-semibold text-danger disabled:opacity-60"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reject
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Channels Health & Controls Table */}
+      <section className="mt-6 rounded-3xl border border-line bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <Store className="h-4 w-4 text-accent" aria-hidden="true" />
+            Channels &amp; sync health ({filteredShops.length})
+          </h2>
+          <input
+            type="search"
+            value={shopFilter}
+            onChange={(e) => setShopFilter(e.target.value)}
+            placeholder="Filter @channel…"
+            aria-label="Filter channels"
+            className="min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-3 focus:border-accent sm:w-64"
+          />
+        </div>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-line text-ink-3">
+                <th className="py-2.5 pr-3 font-semibold">Channel</th>
+                <th className="px-3 py-2.5 font-semibold">Items</th>
+                <th className="px-3 py-2.5 font-semibold">Health</th>
+                <th className="px-3 py-2.5 font-semibold">Status</th>
+                <th className="py-2.5 pl-3 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {filteredShops.map((shop) => (
+                <tr key={shop.channel} className="align-middle">
+                  <td className="py-3 pr-3">
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/s/${encodeURIComponent(shop.channel)}`}
+                        className="font-semibold text-ink hover:text-accent hover:underline"
+                        translate="no"
+                      >
+                        @{shop.channel}
+                      </Link>
+                      {shop.botConnected && (
+                        <span
+                          title="Real-time Bot Connected"
+                          className="inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent"
+                        >
+                          <Zap className="h-2.5 w-2.5" aria-hidden="true" />
+                          Bot
+                        </span>
+                      )}
+                      {shop.claimed && (
+                        <span className="rounded-full bg-gold-soft px-2 py-0.5 text-[10px] font-semibold text-gold">
+                          Verified
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-3 py-3 tabular-nums text-ink-2">
+                    <strong className="text-ink">{shop.availableProducts}</strong> /{" "}
+                    {shop.totalProducts}
+                  </td>
+                  <td className="px-3 py-3">
+                    {shop.consecutiveFailures > 0 ? (
+                      <span className="rounded-full bg-danger-soft px-2 py-0.5 font-semibold text-danger">
+                        {shop.healthStatus} ({shop.consecutiveFailures} fails)
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent">
+                        healthy
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-3">
+                    <span
+                      className={`font-semibold ${
+                        shop.isActive ? "text-accent" : "text-ink-3"
+                      }`}
+                    >
+                      {shop.isActive ? "Active" : "Paused"}
+                    </span>
+                  </td>
+                  <td className="py-3 pl-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Link
+                        href={`/s/${encodeURIComponent(shop.channel)}/insights`}
+                        title="Merchant Insights Pitch Card"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line bg-surface-2 px-2.5 text-[11px] font-semibold text-ink hover:border-line-strong"
+                      >
+                        <BarChart3 className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                        Insights
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={mutatingShop === shop.channel}
+                        onClick={() =>
+                          void patchShop(shop.channel, { featured: !shop.featured })
+                        }
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                          shop.featured
+                            ? "border-gold/40 bg-gold-soft text-gold"
+                            : "border-line bg-surface-2 text-ink-2 hover:text-ink"
+                        }`}
+                      >
+                        <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                        Featured
+                      </button>
+                      <button
+                        type="button"
+                        disabled={mutatingShop === shop.channel}
+                        onClick={() =>
+                          void patchShop(shop.channel, { isActive: !shop.isActive })
+                        }
+                        className="inline-flex min-h-9 items-center rounded-lg border border-line bg-surface-2 px-2.5 text-[11px] font-semibold text-ink hover:border-line-strong"
+                      >
+                        {shop.isActive ? "Pause" : "Enable"}
+                      </button>
+                      {shop.consecutiveFailures > 0 && (
+                        <button
+                          type="button"
+                          disabled={mutatingShop === shop.channel}
+                          onClick={() =>
+                            void patchShop(shop.channel, { resetHealth: true })
+                          }
+                          className="inline-flex min-h-9 items-center rounded-lg border border-accent/30 bg-accent-soft px-2.5 text-[11px] font-semibold text-accent"
+                        >
+                          Reset health
+                        </button>
+                      )}
+                      <a
+                        href={`https://t.me/${shop.channel}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open @${shop.channel} on Telegram`}
+                        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-line bg-surface-2 text-ink-2 hover:text-ink"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Recent Sync Jobs Log */}
+      <section className="mt-6 rounded-3xl border border-line bg-surface p-5">
+        <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-ink">
+          <Activity className="h-4 w-4 text-accent" aria-hidden="true" />
+          Recent ingest sync jobs
+        </h2>
+        {!overview || overview.recentSyncJobs.length === 0 ? (
+          <p className="mt-4 text-xs text-ink-2">No sync job logs recorded yet.</p>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-line text-ink-3">
+                  <th className="py-2 pr-3 font-semibold">Mode</th>
+                  <th className="px-3 py-2 font-semibold">Channels</th>
+                  <th className="px-3 py-2 font-semibold">Fast / Gemini / Cached</th>
+                  <th className="px-3 py-2 font-semibold">Sold / WebP</th>
+                  <th className="px-3 py-2 font-semibold">Duration</th>
+                  <th className="py-2 pl-3 text-right font-semibold">Errors</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {overview.recentSyncJobs.map((job) => (
+                  <tr key={job.id}>
+                    <td className="py-2.5 pr-3 font-semibold text-ink">{job.mode}</td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      {job.channelsTargeted}
+                      {job.channelsSkippedCooldown > 0
+                        ? ` (${job.channelsSkippedCooldown} cooled)`
+                        : ""}
+                    </td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      {job.fastPathParsed} / {job.geminiParsed} / {job.cachedReused}
+                    </td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      {job.soldFlipped} sold · {job.webpUploadedCount} imgs
+                    </td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      {Math.round(job.durationMs / 1000)}s
+                    </td>
+                    <td
+                      className={`py-2.5 pl-3 text-right font-semibold ${
+                        job.errorCount > 0 ? "text-danger" : "text-accent"
+                      }`}
+                    >
+                      {job.errorCount}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

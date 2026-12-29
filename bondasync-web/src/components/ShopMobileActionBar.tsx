@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { haptic, openExternal, useTelegramBackButton } from "@/lib/telegram";
+import { trackEvent } from "@/lib/track-client";
 
 interface ShopMobileActionBarProps {
   channel: string;
@@ -39,6 +40,7 @@ export function ShopMobileActionBar({ channel }: ShopMobileActionBarProps) {
           rel="noopener noreferrer"
           onClick={(e) => {
             e.preventDefault();
+            trackEvent({ type: "telegram_click", channel });
             openExternal(`https://t.me/${channel}`);
           }}
           className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"

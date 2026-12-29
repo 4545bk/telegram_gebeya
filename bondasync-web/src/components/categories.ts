@@ -62,3 +62,18 @@ export function formatConditionLabel(
       return null;
   }
 }
+
+export function formatRecencyLabel(iso: string | null): string | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return null;
+  const diffMs = Math.max(0, Date.now() - ts);
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  if (diffHours < 1) return "Active just now";
+  if (diffHours < 24) return `Active ${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return "Active yesterday";
+  if (diffDays < 14) return `Active ${diffDays}d ago`;
+  if (diffDays < 45) return `Active ${Math.floor(diffDays / 7)}w ago`;
+  return null;
+}

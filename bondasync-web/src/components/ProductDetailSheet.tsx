@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { CatalogItem } from "@/lib/listings";
 import { haptic, openExternal } from "@/lib/telegram";
+import { trackEvent } from "@/lib/track-client";
 import { CATEGORY_META, formatConditionLabel, formatETB, formatPostDate } from "./categories";
 import { Dialog } from "./Dialog";
 import { useWatchlist } from "./WatchlistProvider";
@@ -394,6 +395,11 @@ export function ProductDetailSheet({
                 rel="noopener noreferrer"
                 onClick={(e) => {
                   e.preventDefault();
+                  trackEvent({
+                    type: "telegram_click",
+                    channel: item.channel,
+                    messageId: item.messageId,
+                  });
                   openExternal(item.postUrl);
                 }}
                 className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"

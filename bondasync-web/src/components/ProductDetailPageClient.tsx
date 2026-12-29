@@ -23,7 +23,9 @@ import {
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
 import { haptic, openExternal } from "@/lib/telegram";
-import { formatConditionLabel, formatETB, formatPostDate } from "./categories";
+import { trackEvent } from "@/lib/track-client";
+import { AnalyticsBeacon } from "./AnalyticsBeacon";
+import { formatConditionLabel, formatETB, formatPostDate, formatRecencyLabel } from "./categories";
 import { useLanguage } from "./LanguageProvider";
 import { ProductCard } from "./ProductCard";
 import { useWatchlist } from "./WatchlistProvider";
@@ -52,6 +54,7 @@ export function ProductDetailPageClient({
   const trackRef = useRef<HTMLDivElement>(null);
 
   const isSold = reportedSold || item.status === "sold";
+  const recencyLabel = formatRecencyLabel(shop?.lastActiveAt ?? item.postedAt);
 
   const handleGalleryScroll = () => {
     const track = trackRef.current;
@@ -176,6 +179,11 @@ export function ProductDetailPageClient({
 
   return (
     <>
+      <AnalyticsBeacon
+        type="product_view"
+        channel={item.channel}
+        messageId={item.messageId}
+      />
       <main
         id="main-content"
         className="mx-auto max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pt-8 md:pb-12"
@@ -348,6 +356,11 @@ export function ProductDetailPageClient({
                   rel="noopener noreferrer"
                   onClick={(e) => {
                     e.preventDefault();
+                    trackEvent({
+                      type: "telegram_click",
+                      channel: item.channel,
+                      messageId: item.messageId,
+                    });
                     openExternal(item.postUrl);
                   }}
                   className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
@@ -463,6 +476,11 @@ export function ProductDetailPageClient({
                     >
                       {shop?.claimed ? t("sellerVerified") : t("sellerAutoSynced")}
                     </span>
+                    {recencyLabel && (
+                      <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-2">
+                        {recencyLabel}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
                     {shop ? (
@@ -609,6 +627,11 @@ export function ProductDetailPageClient({
             rel="noopener noreferrer"
             onClick={(e) => {
               e.preventDefault();
+              trackEvent({
+                type: "telegram_click",
+                channel: item.channel,
+                messageId: item.messageId,
+              });
               openExternal(item.postUrl);
             }}
             className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"

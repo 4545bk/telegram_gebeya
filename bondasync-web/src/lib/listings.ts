@@ -95,6 +95,9 @@ export interface ShopSummary {
   name: string;
   bio: string | null;
   claimed: boolean;
+  featured: boolean;
+  botConnected: boolean;
+  lastActiveAt: string | null;
   totalCount: number;
   availableCount: number;
   soldCount: number;
@@ -297,7 +300,16 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
 
 export function buildShopSummaries(
   items: CatalogItem[],
-  shopMetaMap?: Map<string, { name?: string; bio?: string | null; claimed?: boolean }>
+  shopMetaMap?: Map<
+    string,
+    {
+      name?: string;
+      bio?: string | null;
+      claimed?: boolean;
+      featured?: boolean;
+      botConnected?: boolean;
+    }
+  >
 ): ShopSummary[] {
   const map = new Map<string, CatalogItem[]>();
 
@@ -317,6 +329,10 @@ export function buildShopSummaries(
         shopItems.find((i) => i.status === "available" && i.images[0])?.images[0] ??
         shopItems.find((i) => i.images[0])?.images[0] ??
         null;
+      const latestMs = shopItems.reduce((best, item) => {
+        const ts = item.postedAt ? Date.parse(item.postedAt) : 0;
+        return Number.isFinite(ts) && ts > best ? ts : best;
+      }, 0);
       const meta = shopMetaMap?.get(channel);
 
       return {
@@ -324,6 +340,9 @@ export function buildShopSummaries(
         name: meta?.name?.trim() || `@${channel}`,
         bio: meta?.bio ?? null,
         claimed: meta?.claimed === true,
+        featured: meta?.featured === true,
+        botConnected: meta?.botConnected === true,
+        lastActiveAt: latestMs > 0 ? new Date(latestMs).toISOString() : null,
         totalCount: shopItems.length,
         availableCount,
         soldCount: shopItems.length - availableCount,
@@ -332,7 +351,12 @@ export function buildShopSummaries(
         previewImage,
       };
     })
-    .sort((a, b) => b.availableCount - a.availableCount || b.totalCount - a.totalCount);
+    .sort(
+      (a, b) =>
+        Number(b.featured) - Number(a.featured) ||
+        b.availableCount - a.availableCount ||
+        b.totalCount - a.totalCount
+    );
 }
 
 export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadResult> {
@@ -355,6 +379,9 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         name?: string;
         bio?: string | null;
         claimed?: boolean;
+        featured?: boolean;
+        syncMode?: string;
+        botConnected?: boolean;
         isActive?: boolean;
       }>("shops");
 
@@ -369,7 +396,13 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
       const shopMetaMap = new Map(
         activeShops.map((s) => [
           s.telegramHandle.toLowerCase(),
-          { name: s.name, bio: s.bio ?? null, claimed: s.claimed === true },
+          {
+            name: s.name,
+            bio: s.bio ?? null,
+            claimed: s.claimed === true,
+            featured: s.featured === true,
+            botConnected: s.botConnected === true || s.syncMode === "bot",
+          },
         ])
       );
 
@@ -511,6 +544,9 @@ export async function loadProductWithSimilar(
         name?: string;
         bio?: string | null;
         claimed?: boolean;
+        featured?: boolean;
+        syncMode?: string;
+        botConnected?: boolean;
         isActive?: boolean;
       }>("shops");
 
@@ -561,6 +597,9 @@ export async function loadProductWithSimilar(
             name: shopDoc?.name,
             bio: shopDoc?.bio ?? null,
             claimed: shopDoc?.claimed === true,
+            featured: shopDoc?.featured === true,
+            botConnected:
+              shopDoc?.botConnected === true || shopDoc?.syncMode === "bot",
           },
         ],
       ]);

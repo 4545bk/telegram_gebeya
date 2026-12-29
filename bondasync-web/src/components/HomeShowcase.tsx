@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowUpRight, Bookmark, Flame, ImageOff, Store } from "lucide-react";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
 import { getCategoryLabel } from "@/lib/i18n";
-import { formatETB, formatPostDate } from "./categories";
+import { formatETB, formatPostDate, formatRecencyLabel } from "./categories";
 import { useLanguage } from "./LanguageProvider";
 import { useWatchlist } from "./WatchlistProvider";
 
@@ -177,7 +177,9 @@ export function HomeShowcase({
           </div>
 
           <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
-            {shops.map((shopItem) => (
+            {shops.map((shopItem) => {
+              const recency = formatRecencyLabel(shopItem.lastActiveAt);
+              return (
               <Link
                 key={shopItem.channel}
                 href={`/s/${shopItem.channel}`}
@@ -215,9 +217,9 @@ export function HomeShowcase({
                       aria-hidden="true"
                     />
                   </div>
-                  <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
-                    {shopItem.availableCount} {t("headerAvailable")} ·{" "}
-                    {shopItem.soldCount} {t("sold").toLowerCase()}
+                  <p className="mt-0.5 truncate text-xs text-ink-2 tabular-nums">
+                    {shopItem.availableCount} {t("headerAvailable")}
+                    {recency ? ` · ${recency}` : ` · ${shopItem.soldCount} ${t("sold").toLowerCase()}`}
                   </p>
                   <p className="mt-0.5 truncate text-[11px] font-semibold text-ink tabular-nums">
                     {shopItem.minPriceETB !== null && shopItem.maxPriceETB !== null
@@ -228,7 +230,8 @@ export function HomeShowcase({
                   </p>
                 </div>
               </Link>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

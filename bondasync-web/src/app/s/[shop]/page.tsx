@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Clock, Zap } from "lucide-react";
+import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
+import { formatRecencyLabel } from "@/components/categories";
 import { ShopHeaderActions } from "@/components/ShopClaimModal";
 import { ShopMobileActionBar } from "@/components/ShopMobileActionBar";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -122,8 +124,11 @@ export default async function ShopStorefrontPage({
     sort,
   };
 
+  const recencyLabel = formatRecencyLabel(summary.lastActiveAt);
+
   return (
     <div className="min-h-dvh bg-canvas text-ink">
+      <AnalyticsBeacon type="shop_view" channel={summary.channel} />
       <SiteHeader compact />
 
       {/* Storefront Profile Banner */}
@@ -173,6 +178,18 @@ export default async function ShopStorefrontPage({
                   >
                     {summary.claimed ? "Verified merchant" : "Auto-synced storefront"}
                   </span>
+                  {summary.botConnected && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
+                      <Zap className="h-3 w-3" aria-hidden="true" />
+                      Instant Bot Sync
+                    </span>
+                  )}
+                  {recencyLabel && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink-2">
+                      <Clock className="h-3 w-3 text-accent" aria-hidden="true" />
+                      {recencyLabel}
+                    </span>
+                  )}
                 </div>
 
                 {summary.bio && (

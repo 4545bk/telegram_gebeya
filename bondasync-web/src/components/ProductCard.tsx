@@ -6,6 +6,7 @@ import { Bookmark, ExternalLink, Eye, ImageOff, Images, MapPin } from "lucide-re
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
 import { openExternal } from "@/lib/telegram";
+import { trackEvent } from "@/lib/track-client";
 import { formatConditionLabel, formatETB, formatPostDate } from "./categories";
 import { useLanguage } from "./LanguageProvider";
 import { useWatchlist } from "./WatchlistProvider";
@@ -36,6 +37,11 @@ export function ProductCard({
 
   const handleTelegramClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
+    trackEvent({
+      type: "telegram_click",
+      channel: item.channel,
+      messageId: item.messageId,
+    });
     openExternal(item.postUrl);
   };
 

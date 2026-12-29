@@ -1,0 +1,52 @@
+import { NextResponse } from "next/server";
+import {
+  ADMIN_COOKIE_NAME,
+  createAdminSessionToken,
+  isAdminConfigured,
+  verifyAdminPassword,
+} from "@/lib/admin-auth";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  if (!isAdminConfigured()) {
+    return NextResponse.json(
+      { error: "ADMIN_PASSWORD is not configured on the server." },
+      { status: 503 }
+    );
+  }
+
+  const body = (await request.json().catch(() => ({}))) as { password?: unknown };
+  const password = typeof body.password === "string" ? body.password : "";
+
+  if (!verifyAdminPassword(password)) {
+    return NextResponse.json({ error: "Invalid admin password." }, { status: 401 });
+  }
+
+  const token = createAdminSessionToken();
+  if (!token) {
+    return NextResponse.json({ error: "Unable to create session." }, { status: 500 });
+  }
+
+  const response = NextResponse.json({ ok: true });
+  response.cookies.set(ADMIN_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60,
+  });
+  return response;
+}
+
+export async function DELETE() {
+  const response = NextResponse.json({ ok: true });
+  response.cookies.set(ADMIN_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+  return response;
+}
