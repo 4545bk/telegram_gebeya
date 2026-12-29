@@ -1,4 +1,5 @@
 import { MongoClient, type Collection, type Db, type ObjectId } from "mongodb";
+import type { Category, Condition, ListingStatus } from "./normalize";
 
 export interface ShopDocument {
   _id?: ObjectId;
@@ -28,17 +29,19 @@ export interface ProductDocument {
   postUrl: string;
   title: string | null;
   rawCaption: string;
-  category: "jacket" | "shoes" | "pants" | "shirt" | "dress" | "bag" | "other";
+  category: Category;
+  subCategory: string | null;
   size: string | null;
   brand: string | null;
   color: string | null;
-  condition: "new" | "thrift" | "unknown";
+  condition: Condition;
   priceETB: number | null;
+  currency: "ETB";
   phone: string | null;
   location: string | null;
   images: string[];
   sourcePhotoCount: number;
-  status: "available" | "sold";
+  status: ListingStatus;
   soldReports: number;
   postedAt: Date | null;
   viewsRaw: string | null;
@@ -77,7 +80,8 @@ export async function initMongoStore(): Promise<MongoStore | null> {
     products.createIndex({ status: 1, postedAt: -1 }),
     products.createIndex({ priceETB: 1 }),
     products.createIndex({ size: 1 }),
-    products.createIndex({ category: 1 }),
+    products.createIndex({ category: 1, postedAt: -1 }),
+    products.createIndex({ location: 1 }),
     products.createIndex(
       {
         title: "text",

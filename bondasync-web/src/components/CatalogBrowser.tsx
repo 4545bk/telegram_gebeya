@@ -123,6 +123,7 @@ export function CatalogBrowser({
           item.brand ?? "",
           item.color ?? "",
           item.category,
+          item.subCategory ?? "",
           item.location ?? "",
         ]
           .join(" ")
@@ -211,7 +212,7 @@ export function CatalogBrowser({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search items, sizes (XL, 37.5), captions, or @shop..."
+              placeholder="Search phones, jackets, shoes, sofas, sizes, or @shop..."
               className="w-full rounded-xl border border-[#e7e5df] bg-[#fafaf8] py-2.5 pl-10 pr-9 text-sm text-[#111110] placeholder:text-[#8c8a84] focus:border-teal-600 focus:bg-white focus:outline-none"
             />
             {query && (
@@ -488,11 +489,11 @@ export function CatalogBrowser({
                     {item.title}
                   </button>
 
-                  {(item.color || item.brand || item.category !== "other") && (
+                  {(item.color || item.brand || item.category !== "other" || item.subCategory) && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {item.category !== "other" && (
                         <span className="rounded bg-[#f3f2ed] px-1.5 py-0.5 text-[10px] font-semibold capitalize text-[#575651]">
-                          {item.category}
+                          {item.subCategory ?? item.category}
                         </span>
                       )}
                       {item.color && (

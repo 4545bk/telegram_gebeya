@@ -3,17 +3,40 @@ import path from "node:path";
 import { getMongoDb } from "./mongo";
 import { readLocalOverrides } from "./store-actions";
 
-export type Category =
-  | "jacket"
-  | "shoes"
-  | "pants"
-  | "shirt"
-  | "dress"
-  | "bag"
-  | "other";
+export const CATEGORIES = [
+  "phones",
+  "electronics",
+  "fashion",
+  "shoes",
+  "furniture",
+  "cosmetics",
+  "cars",
+  "toys",
+  "home",
+  "other",
+] as const;
 
-export type Condition = "new" | "thrift" | "unknown";
+export type Category = (typeof CATEGORIES)[number];
+export type Condition = "new" | "used" | "thrift" | "unknown";
 export type ListingStatus = "available" | "sold";
+
+const LEGACY_FASHION_SUBS = new Set(["jacket", "pants", "shirt", "dress", "bag"]);
+
+function mapCanonicalCategory(
+  rawCategory: string | null | undefined,
+  rawSubCategory?: string | null
+): { category: Category; subCategory: string | null } {
+  const cat = (rawCategory ?? "").trim().toLowerCase();
+  const sub = rawSubCategory?.trim().toLowerCase() || null;
+
+  if (LEGACY_FASHION_SUBS.has(cat)) {
+    return { category: "fashion", subCategory: sub ?? cat };
+  }
+  if ((CATEGORIES as readonly string[]).includes(cat)) {
+    return { category: cat as Category, subCategory: sub };
+  }
+  return { category: "other", subCategory: sub };
+}
 
 interface RawIngestRecord {
   aiExtracted?: boolean;
@@ -27,12 +50,14 @@ interface RawIngestRecord {
   sourcePhotoCount?: number;
   isProduct?: boolean;
   title?: string | null;
-  category?: Category;
+  category?: string;
+  subCategory?: string | null;
   size?: string | null;
   brand?: string | null;
   color?: string | null;
   condition?: Condition;
   priceETB?: number | null;
+  currency?: "ETB";
   phone?: string | null;
   location?: string | null;
   status?: ListingStatus;
@@ -52,11 +77,13 @@ export interface CatalogItem {
   aiExtracted: boolean;
   title: string;
   category: Category;
+  subCategory: string | null;
   size: string | null;
   brand: string | null;
   color: string | null;
   condition: Condition;
   priceETB: number | null;
+  currency: "ETB";
   phone: string | null;
   location: string | null;
   status: ListingStatus;
@@ -134,26 +161,47 @@ function parseFallbackPhone(caption: string): string | null {
   return match?.[0] ?? null;
 }
 
-function parseFallbackCategory(caption: string): Category {
-  if (/campus|shoe|sneaker|boot|jordan|nike|adidas|converse|vans|size\s*(?:3[5-9]|4[0-6])/i.test(caption)) {
-    return "shoes";
+function parseFallbackCategory(caption: string): {
+  category: Category;
+  subCategory: string | null;
+} {
+  if (/iphone|samsung|galaxy|redmi|xiaomi|tecno|infinix|pixel|phone|ስልክ/i.test(caption)) {
+    return { category: "phones", subCategory: "smartphone" };
+  }
+  if (/laptop|macbook|hp|dell|lenovo|tv|playstation|ps5|airpods|headphone|speaker|camera/i.test(caption)) {
+    return { category: "electronics", subCategory: null };
+  }
+  if (/sofa|couch|bed|table|chair|wardrobe|desk|furniture|ሶፋ|አልጋ/i.test(caption)) {
+    return { category: "furniture", subCategory: null };
+  }
+  if (/perfume|serum|lipstick|makeup|lotion|cosmetic|skincare/i.test(caption)) {
+    return { category: "cosmetics", subCategory: null };
+  }
+  if (/toyota|vitz|corolla|suzuki|hyundai|car|vehicle|መኪና/i.test(caption)) {
+    return { category: "cars", subCategory: null };
+  }
+  if (/campus|shoe|sneaker|boot|jordan|nike|adidas|converse|vans|ጫማ|size\s*(?:3[5-9]|4[0-6])/i.test(caption)) {
+    return { category: "shoes", subCategory: "sneakers" };
   }
   if (/jacket|coat|hoodie|sweater|cardigan|blazer|puffer/i.test(caption)) {
-    return "jacket";
+    return { category: "fashion", subCategory: "jacket" };
   }
   if (/jean|pant|trouser|cargo|denim|short/i.test(caption)) {
-    return "pants";
+    return { category: "fashion", subCategory: "pants" };
   }
   if (/dress|skirt|gown/i.test(caption)) {
-    return "dress";
+    return { category: "fashion", subCategory: "dress" };
   }
   if (/bag|backpack|tote|purse/i.test(caption)) {
-    return "bag";
+    return { category: "fashion", subCategory: "bag" };
   }
-  if (/shirt|tee|polo|top|blouse/i.test(caption)) {
-    return "shirt";
+  if (/shirt|tee|polo|top|blouse|bonda|thrift|ቦንዳ/i.test(caption)) {
+    return { category: "fashion", subCategory: null };
   }
-  return "other";
+  if (/toy|lego|doll|kids/i.test(caption)) {
+    return { category: "toys", subCategory: null };
+  }
+  return { category: "other", subCategory: null };
 }
 
 function buildFallbackTitle(
@@ -186,9 +234,9 @@ function buildFallbackTitle(
 
   const label =
     category === "other"
-      ? "Bonda Find"
+      ? "Marketplace Item"
       : `${category.charAt(0).toUpperCase()}${category.slice(1)}`;
-  return size ? `${label} · Size ${size}` : `${label} #${messageId}`;
+  return size ? `${label} · ${size}` : `${label} #${messageId}`;
 }
 
 function toIsoDate(val: string | Date | null): string | null {
@@ -199,10 +247,13 @@ function toIsoDate(val: string | Date | null): string | null {
 
 function normalizeRecord(raw: RawIngestRecord): CatalogItem {
   const aiExtracted = raw.aiExtracted === true;
-  const fallbackCategory = parseFallbackCategory(raw.rawCaption);
+  const fallbackCat = parseFallbackCategory(raw.rawCaption);
   const fallbackSize = parseFallbackSize(raw.rawCaption);
 
-  const category: Category = aiExtracted && raw.category ? raw.category : fallbackCategory;
+  const mappedCat =
+    aiExtracted && raw.category
+      ? mapCanonicalCategory(raw.category, raw.subCategory)
+      : fallbackCat;
   const size = aiExtracted ? (raw.size ?? null) : fallbackSize;
   const priceETB = aiExtracted
     ? (raw.priceETB ?? null)
@@ -213,7 +264,7 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
   const title =
     aiExtracted && raw.title
       ? raw.title
-      : buildFallbackTitle(raw.rawCaption, size, category, raw.messageId);
+      : buildFallbackTitle(raw.rawCaption, size, mappedCat.category, raw.messageId);
 
   const channel = raw.channel.toLowerCase();
 
@@ -229,12 +280,14 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     sourcePhotoCount: raw.sourcePhotoCount ?? raw.images?.length ?? 0,
     aiExtracted,
     title,
-    category,
+    category: mappedCat.category,
+    subCategory: mappedCat.subCategory,
     size,
     brand: aiExtracted ? (raw.brand ?? null) : null,
     color: aiExtracted ? (raw.color ?? null) : null,
-    condition: aiExtracted && raw.condition ? raw.condition : "thrift",
+    condition: aiExtracted && raw.condition ? raw.condition : "unknown",
     priceETB,
+    currency: "ETB",
     phone,
     location: aiExtracted ? (raw.location ?? null) : null,
     status,

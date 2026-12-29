@@ -22,7 +22,7 @@ export async function generateMetadata({
 
   if (!summary) {
     return {
-      title: `@${normalizedShop} — BondaSync Storefront`,
+      title: `@${normalizedShop} — Telegram Gebeya Storefront`,
     };
   }
 
@@ -30,8 +30,8 @@ export async function generateMetadata({
     summary.minPriceETB !== null && summary.maxPriceETB !== null
       ? ` · ${summary.minPriceETB.toLocaleString("en-US")}–${summary.maxPriceETB.toLocaleString("en-US")} ETB`
       : "";
-  const title = `@${summary.channel} — Shop on BondaSync`;
-  const description = `Browse ${summary.availableCount} available items from @${summary.channel}${priceRange}. Filter by price, size, and category right from TikTok bio.`;
+  const title = `@${summary.channel} — Shop on Telegram Gebeya`;
+  const description = `Browse ${summary.availableCount} available items from @${summary.channel}${priceRange}. Filter by price, category, and size on Telegram Gebeya.`;
 
   return {
     title,
@@ -72,7 +72,7 @@ export default async function ShopStorefrontPage({ params }: ShopPageProps) {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64635e] transition hover:text-[#111110]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Gebeya Search
+            Back to Telegram Gebeya
           </Link>
 
           <div className="mt-4 flex flex-col justify-between gap-5 md:flex-row md:items-center">
@@ -137,7 +137,7 @@ export default async function ShopStorefrontPage({ params }: ShopPageProps) {
       <footer className="mt-14 border-t border-[#e7e5df] bg-white">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[#64635e] sm:flex-row sm:px-6">
           <p>
-            Storefront powered by BondaSync. Direct checkout happens with the
+            Storefront powered by Telegram Gebeya. Direct checkout happens with the
             merchant on Telegram.
           </p>
           <Link

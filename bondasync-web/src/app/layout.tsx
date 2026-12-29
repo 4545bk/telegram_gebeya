@@ -9,9 +9,9 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "BondaSync — Addis Ababa Telegram-to-Web Storefronts & Gebeya Search",
+  title: "Telegram Gebeya — Search Every Ethiopian Telegram Shop",
   description:
-    "Search Addis Ababa Bonda & thrift clothing synced automatically from public Telegram channels. Filter by price, size, and availability.",
+    "Search phones, electronics, fashion, shoes, furniture, cosmetics, and cars synced automatically from public Ethiopian Telegram channels. Filter by price, category, size, and availability.",
 };
 
 export default function RootLayout({

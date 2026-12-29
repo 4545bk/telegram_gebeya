@@ -15,6 +15,16 @@ import {
   upsertShop,
   type MongoStore,
 } from "./db";
+import {
+  CATEGORIES,
+  normalizeAddisLocation,
+  normalizeCategory,
+  normalizePhoneET,
+  sanitizePriceETB,
+  type Category,
+  type Condition,
+  type ListingStatus,
+} from "./normalize";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
 const MAX_CANDIDATES_PER_CHANNEL = Math.max(
@@ -35,12 +45,9 @@ const OUTPUT_PATH = join(import.meta.dir, "data", "listings.json");
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-const CANDIDATE_MARKER_REGEX = /\d{3,}|birr|br|etb|ብር|size|sold|ተሽጧል/i;
+const CANDIDATE_MARKER_REGEX =
+  /\d{3,}|birr|br|etb|ብር|ዋጋ|price|size|gb|ram|ssd|sold|ተሽጧል/i;
 const SOLD_CAPTION_REGEX = /sold\s*out|\bsold\b|ተሽጧል|ተሸጧል/i;
-
-type Category = "jacket" | "shoes" | "pants" | "shirt" | "dress" | "bag" | "other";
-type Condition = "new" | "thrift" | "unknown";
-type ListingStatus = "available" | "sold";
 
 interface ScrapedPost {
   channel: string;
@@ -67,6 +74,7 @@ interface ExtractedListing {
   isProduct: boolean;
   title: string | null;
   category: Category;
+  subCategory: string | null;
   size: string | null;
   brand: string | null;
   color: string | null;
@@ -79,6 +87,7 @@ interface ExtractedListing {
 
 interface StoredListing extends ExtractedListing {
   aiExtracted: true;
+  currency: "ETB";
   channel: string;
   messageId: number;
   postUrl: string;
@@ -128,14 +137,15 @@ const LISTING_SCHEMA = {
     title: { type: ["string", "null"] },
     category: {
       type: "string",
-      enum: ["jacket", "shoes", "pants", "shirt", "dress", "bag", "other"],
+      enum: [...CATEGORIES],
     },
+    subCategory: { type: ["string", "null"] },
     size: { type: ["string", "null"] },
     brand: { type: ["string", "null"] },
     color: { type: ["string", "null"] },
     condition: {
       type: "string",
-      enum: ["new", "thrift", "unknown"],
+      enum: ["new", "used", "thrift", "unknown"],
     },
     priceETB: { type: ["number", "null"] },
     phone: { type: ["string", "null"] },
@@ -149,6 +159,7 @@ const LISTING_SCHEMA = {
     "isProduct",
     "title",
     "category",
+    "subCategory",
     "size",
     "brand",
     "color",
@@ -439,20 +450,22 @@ async function extractListingWithGemini(
   primaryImageWebp: Buffer | null
 ): Promise<ExtractedListing> {
   const prompt = [
-    `You extract structured fashion/clothing product listings from an Ethiopian Telegram thrift ("Bonda") channel (@${post.channel}).`,
+    `You extract structured marketplace product listings from an Ethiopian Telegram shopping channel (@${post.channel}) for Telegram Gebeya.`,
+    "Channels can sell ANY product vertical: phones, electronics/laptops, fashion/thrift clothing, shoes/sneakers, furniture, home goods, cosmetics, cars/auto, or toys.",
     "Captions are in Amharic, English, or mixed, and often minimalist (sometimes only a price like '👑1800' or 'Size/ XL Price 1000').",
     "Use BOTH the attached product photo and the caption to return JSON strictly matching the schema.",
     "Rules:",
-    "- isProduct: true if the photo shows a physical clothing, shoe, bag, or fashion item for sale (even if the caption is just a price like '👑1800' or a size); false only for non-product promos, announcements, or text-only banners.",
-    "- title: concise, specific English product title describing the visible item (e.g. 'Black Zip-Up Fleece Jacket', 'Adidas Campus Suede Sneakers', 'Plaid Flannel Shirt'). Avoid generic titles like 'Clothing item' whenever the garment is visible in the photo.",
-    "- category: visually classify into jacket, shoes, pants, shirt, dress, bag, or other.",
-    "- size: clothing/shoe size string if stated in caption (e.g. L, XL, 42, 37.5/8), else null.",
+    "- isProduct: true if the photo shows a physical product for sale (even if the caption is just a price like '👑1800' or a size/spec); false only for text-only announcements, giveaways, or non-product promos.",
+    "- title: concise, specific English product title describing the visible item (e.g. 'iPhone 13 Pro 256GB', 'Puma Black Bomber Jacket', 'L-Shaped Velvet Sofa', 'Adidas Campus Sneakers'). Never write generic 'Product' or 'Clothing item' if visible.",
+    "- category: classify into phones, electronics, fashion, shoes, furniture, cosmetics, cars, toys, home, or other.",
+    "- subCategory: short lowercase subtype (e.g. 'jacket', 'sneakers', 'iphone', 'laptop', 'sofa', 'perfume', 'pants', 'dress', 'bag', 'toy'), else null.",
+    "- size: clothing/shoe size, storage capacity (e.g. '256GB'), or dimensions if stated, else null.",
     "- brand: brand name from caption or clearly visible logo/label in photo, else null.",
-    "- color: primary visible color in English from the photo or caption (e.g. 'Black', 'Olive Green', 'Light Blue'), else null.",
-    '- condition: "new" if explicitly brand new/sealed/with tags/አዲስ, "thrift" if bonda/used/secondhand/thrift channel item/ቦንዳ, else "unknown".',
-    "- priceETB: numeric price in Ethiopian Birr (a standalone 3-5 digit number like '👑1800' or '1200' is the ETB price; strip currency words and commas), else null.",
-    "- phone: Ethiopian phone number if present, else null.",
-    "- location: Addis Ababa neighborhood or shop location if mentioned, else null.",
+    "- color: primary visible color in English from the photo or caption, else null.",
+    '- condition: "new" if brand new/sealed/boxed/አዲስ, "thrift" if bonda/thrift/ቦንዳ, "used" if secondhand electronics/furniture/cars, else "unknown".',
+    "- priceETB: numeric price in Ethiopian Birr (standalone 3-7 digit price numbers like '👑1800' or '45,000' are ETB prices; strip currency words and commas; NEVER return a phone number as price), else null.",
+    "- phone: Ethiopian phone number if present (e.g. 09..., 07..., +251...), else null.",
+    "- location: Addis Ababa neighborhood or shop location if mentioned (e.g. Bole, Megenagna, Piassa, Merkato, CMC, 22, Sarbet, Gerji, Jemo), else null.",
     '- status: "sold" if caption mentions sold, sold out, ተሽጧል, or ተሸጧል; otherwise "available".',
     "",
     "Caption:",
@@ -492,7 +505,21 @@ async function extractListingWithGemini(
         throw new Error("Gemini returned an empty response");
       }
 
-      return JSON.parse(text) as ExtractedListing;
+      const parsed = JSON.parse(text) as ExtractedListing;
+      const { category, subCategory } = normalizeCategory(
+        parsed.category,
+        parsed.subCategory
+      );
+
+      return {
+        ...parsed,
+        category,
+        subCategory,
+        priceETB: sanitizePriceETB(parsed.priceETB),
+        phone: normalizePhoneET(parsed.phone),
+        location: normalizeAddisLocation(parsed.location, post.rawCaption),
+        status: SOLD_CAPTION_REGEX.test(post.rawCaption) ? "sold" : parsed.status,
+      };
     } catch (error) {
       lastError = error;
       if (attempt < maxAttempts && isRetryableGeminiError(error)) {
@@ -791,8 +818,10 @@ async function runSyncPass(
             }
           }
 
+          const normalizedCat = normalizeCategory(dbMatch.category, dbMatch.subCategory);
           localCache.set(cacheKey, {
             aiExtracted: true,
+            currency: "ETB",
             channel: dbMatch.channel,
             messageId: dbMatch.messageId,
             postUrl: dbMatch.postUrl,
@@ -803,7 +832,8 @@ async function runSyncPass(
             sourcePhotoCount: dbMatch.sourcePhotoCount,
             isProduct: dbMatch.isProduct,
             title: dbMatch.title,
-            category: dbMatch.category,
+            category: normalizedCat.category,
+            subCategory: normalizedCat.subCategory,
             size: dbMatch.size,
             brand: dbMatch.brand,
             color: dbMatch.color,
@@ -823,8 +853,15 @@ async function runSyncPass(
           if (nextStatus === "sold" && localMatch.status !== "sold") {
             soldUpdated += 1;
           }
+          const normalizedLocalCat = normalizeCategory(
+            localMatch.category,
+            localMatch.subCategory
+          );
           const updatedLocal: StoredListing = {
             ...localMatch,
+            currency: "ETB",
+            category: normalizedLocalCat.category,
+            subCategory: normalizedLocalCat.subCategory,
             rawCaption: post.rawCaption,
             viewsRaw: post.viewsRaw,
             status: nextStatus,
@@ -842,11 +879,13 @@ async function runSyncPass(
               title: updatedLocal.title,
               rawCaption: updatedLocal.rawCaption,
               category: updatedLocal.category,
+              subCategory: updatedLocal.subCategory,
               size: updatedLocal.size,
               brand: updatedLocal.brand,
               color: updatedLocal.color,
               condition: updatedLocal.condition,
               priceETB: updatedLocal.priceETB,
+              currency: "ETB",
               phone: updatedLocal.phone,
               location: updatedLocal.location,
               images: updatedLocal.images,
@@ -891,6 +930,7 @@ async function runSyncPass(
 
         const storedRecord: StoredListing = {
           aiExtracted: true,
+          currency: "ETB",
           channel: post.channel,
           messageId: post.messageId,
           postUrl: post.postUrl,
@@ -914,11 +954,13 @@ async function runSyncPass(
             title: storedRecord.title,
             rawCaption: storedRecord.rawCaption,
             category: storedRecord.category,
+            subCategory: storedRecord.subCategory,
             size: storedRecord.size,
             brand: storedRecord.brand,
             color: storedRecord.color,
             condition: storedRecord.condition,
             priceETB: storedRecord.priceETB,
+            currency: "ETB",
             phone: storedRecord.phone,
             location: storedRecord.location,
             images: storedRecord.images,

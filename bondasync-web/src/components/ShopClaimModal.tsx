@@ -162,15 +162,15 @@ export function ShopHeaderActions({ channel }: ShopHeaderActionsProps) {
                     <p className="mt-1 text-emerald-800">
                       We recorded your claim for @{channel} ({contact.trim()}).
                       We will message you on Telegram with your 3-tap verification
-                      and optional official Bot Admin setup.
+                      and optional official Telegram Gebeya Bot setup.
                     </p>
                   </>
                 ) : (
                   <>
                     <p className="font-semibold">Storefront removed</p>
                     <p className="mt-1 text-emerald-800">
-                      @{channel} has been deactivated and hidden from Gebeya Search.
-                      Redirecting...
+                      @{channel} has been deactivated and hidden from Telegram
+                      Gebeya. Redirecting...
                     </p>
                   </>
                 )}

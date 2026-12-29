@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 export const metadata = {
-  title: "Privacy & Storefront Removal Policy — BondaSync",
+  title: "Privacy & Storefront Removal Policy — Telegram Gebeya",
 };
 
 export default function LegalPage() {
@@ -14,7 +14,7 @@ export default function LegalPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64635e] transition hover:text-[#111110]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Gebeya Search
+          Back to Telegram Gebeya
         </Link>
 
         <div className="mt-6 rounded-2xl border border-[#e7e5df] bg-white p-6 sm:p-8">
@@ -33,10 +33,11 @@ export default function LegalPage() {
                 1. Public Business Channels Only
               </h2>
               <p className="mt-1">
-                BondaSync indexes publicly accessible Ethiopian fashion and thrift
-                business channels to help local shoppers filter items by size,
-                price, and category. We never access private channels, private
-                groups, or personal buyer profiles.
+                Telegram Gebeya indexes publicly accessible Ethiopian business
+                channels across all categories (electronics, phones, fashion,
+                shoes, furniture, cosmetics, cars, and more) to help local shoppers
+                filter items by price, category, and availability. We never access
+                private channels, private groups, or personal buyer profiles.
               </p>
             </section>
 
@@ -58,9 +59,9 @@ export default function LegalPage() {
               <p className="mt-1">
                 Every auto-generated storefront includes a prominent{" "}
                 <strong>Claim / Remove Store</strong> button. Shop owners can
-                immediately remove their store from BondaSync or claim it for free
-                to connect the official Telegram Bot API for real-time updates and
-                one-tap sold controls.
+                immediately remove their store from Telegram Gebeya or claim it for
+                free to connect the official Telegram Bot API for real-time updates
+                and one-tap sold controls.
               </p>
             </section>
 
@@ -69,7 +70,7 @@ export default function LegalPage() {
                 4. Direct Merchant Transactions
               </h2>
               <p className="mt-1">
-                BondaSync links shoppers directly back to the merchant&apos;s
+                Telegram Gebeya links shoppers directly back to the merchant&apos;s
                 original Telegram post. Always confirm item availability and
                 delivery details directly with the seller before sending payment.
               </p>

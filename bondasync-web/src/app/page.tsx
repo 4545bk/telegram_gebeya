@@ -17,14 +17,14 @@ export default async function HomePage() {
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111110] text-sm font-black tracking-tight text-white">
-              BS
+              TG
             </div>
             <div>
               <span className="text-base font-extrabold tracking-tight text-[#111110]">
-                BondaSync
+                Telegram Gebeya
               </span>
               <span className="ml-2 hidden rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-800 sm:inline-block">
-                Gebeya Search
+                All Categories
               </span>
             </div>
           </Link>
@@ -51,15 +51,15 @@ export default async function HomePage() {
         <section className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-widest text-teal-700">
-              Addis Ababa Telegram-to-Web Storefronts
+              Ethiopia&apos;s Unified Telegram-to-Web Marketplace
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#111110] sm:text-4xl">
-              Search Addis Bonda channels in one place.
+              Search Ethiopia&apos;s Telegram shops in one place.
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-[#575651] sm:text-base">
-              Auto-synced from public Telegram thrift shops — filter by price, size,
-              type, and availability, or open any shop&apos;s dedicated TikTok-bio
-              storefront below.
+              Phones, electronics, fashion, shoes, furniture, cosmetics, and more —
+              auto-synced from public Ethiopian Telegram channels with instant price,
+              category, size, and availability filters.
             </p>
           </div>
         </section>
@@ -70,7 +70,7 @@ export default async function HomePage() {
             <div className="mb-3 flex items-center justify-between">
               <h2 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#64635e]">
                 <Store className="h-3.5 w-3.5" />
-                Auto-Generated TikTok-Bio Storefronts ({shops.length})
+                Auto-Synced Telegram Storefronts ({shops.length})
               </h2>
             </div>
 
@@ -157,8 +157,8 @@ export default async function HomePage() {
       <footer className="mt-14 border-t border-[#e7e5df] bg-white">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[#64635e] sm:flex-row sm:px-6">
           <p>
-            BondaSync indexes public Ethiopian business Telegram channels only.
-            Sellers can claim or remove their storefront anytime.
+            Telegram Gebeya indexes public Ethiopian business Telegram channels
+            only. Sellers can claim or remove their storefront anytime.
           </p>
           <Link
             href="/legal"
