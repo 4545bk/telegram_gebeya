@@ -4,6 +4,7 @@ import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { detectConciergeIntent } from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
+import { annotateMarketDeals } from "./price-intel";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
   buildFacets,
@@ -249,5 +250,21 @@ describe("AI Personalization Feed & Gebeya Concierge (P37-P40)", () => {
     expect(phoneIntent.cleanedQuery).toBe("laptop");
     expect(phoneIntent.location).toBe("Bole");
     expect(phoneIntent.maxPrice).toBe(50000);
+  });
+
+  it("computes category median ETB benchmarks and flags below-market Great Deals (P41)", () => {
+    const items = [
+      makeItem({ id: "p1", category: "phones", priceETB: 40000 }),
+      makeItem({ id: "p2", category: "phones", priceETB: 50000 }),
+      makeItem({ id: "p3", category: "phones", priceETB: 52000 }),
+      makeItem({ id: "p4", category: "phones", priceETB: 58000 }),
+      makeItem({ id: "p5", category: "phones", priceETB: 35000 }), // ~30% below median 50,000
+    ];
+    const annotated = annotateMarketDeals(items);
+    const deal = annotated.find((i) => i.id === "p5");
+    const pricey = annotated.find((i) => i.id === "p4");
+    expect(deal?.marketMedianETB).toBe(50000);
+    expect(deal?.dealPercentBelowMedian).toBe(30);
+    expect(pricey?.dealPercentBelowMedian).toBeNull();
   });
 });

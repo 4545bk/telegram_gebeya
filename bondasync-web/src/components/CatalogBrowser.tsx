@@ -1,9 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { Bell, Check, Loader2, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
+import {
+  readSavedSearches,
+  removeSavedSearch,
+  saveSearchQuery,
+  subscribeSavedSearches,
+  type SavedSearchEntry,
+} from "@/lib/saved-searches";
 import type { SearchResponse, SearchSuggestion, SortMode } from "@/lib/search";
 import { haptic } from "@/lib/telegram";
 import { CATEGORY_META } from "./categories";
@@ -76,6 +84,14 @@ export function CatalogBrowser({
   const [activeItem, setActiveItem] = useState<CatalogItem | null>(null);
   const [zoomItem, setZoomItem] = useState<CatalogItem | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [savedSearches, setSavedSearches] = useState<SavedSearchEntry[]>([]);
+  const [justSavedSearch, setJustSavedSearch] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setSavedSearches(readSavedSearches());
+    sync();
+    return subscribeSavedSearches(sync);
+  }, []);
 
   const isFirstRender = useRef(true);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -391,6 +407,23 @@ export function CatalogBrowser({
     [items, isJobBoardSector]
   );
 
+  const handleSaveCurrentSearch = () => {
+    const bits = [
+      query.trim() || null,
+      selectedSector !== "all" ? selectedSector : null,
+      selectedCategory !== "all" ? selectedCategory : null,
+      selectedLocation !== "all" ? selectedLocation : null,
+      maxPrice !== null ? `≤${maxPrice.toLocaleString("en-US")}` : null,
+      selectedMode !== "all" ? selectedMode : null,
+    ].filter(Boolean);
+    const label = bits.join(" · ") || "Custom filter";
+    const qs = buildApiQueryString(1);
+    setSavedSearches(saveSearchQuery(label, qs));
+    haptic("light");
+    setJustSavedSearch(true);
+    setTimeout(() => setJustSavedSearch(false), 2000);
+  };
+
   return (
     <div ref={resultsTopRef} className="scroll-mt-20 space-y-5">
       {/* P32: Universal Multi-Sector Switcher */}
@@ -424,7 +457,24 @@ export function CatalogBrowser({
             const Icon = meta.icon;
             const count = sectorCountMap.get(sec) ?? 0;
             const active = selectedSector === sec;
-            return (
+            const handleSaveCurrentSearch = () => {
+    const bits = [
+      query.trim() || null,
+      selectedSector !== "all" ? selectedSector : null,
+      selectedCategory !== "all" ? selectedCategory : null,
+      selectedLocation !== "all" ? selectedLocation : null,
+      maxPrice !== null ? `≤${maxPrice.toLocaleString("en-US")}` : null,
+      selectedMode !== "all" ? selectedMode : null,
+    ].filter(Boolean);
+    const label = bits.join(" · ") || "Custom filter";
+    const qs = buildApiQueryString(1);
+    setSavedSearches(saveSearchQuery(label, qs));
+    haptic("light");
+    setJustSavedSearch(true);
+    setTimeout(() => setJustSavedSearch(false), 2000);
+  };
+
+  return (
               <button
                 key={sec}
                 type="button"
@@ -486,7 +536,24 @@ export function CatalogBrowser({
               const meta = CATEGORY_META[cat];
               const Icon = meta.icon;
               const active = selectedCategory === cat;
-              return (
+              const handleSaveCurrentSearch = () => {
+    const bits = [
+      query.trim() || null,
+      selectedSector !== "all" ? selectedSector : null,
+      selectedCategory !== "all" ? selectedCategory : null,
+      selectedLocation !== "all" ? selectedLocation : null,
+      maxPrice !== null ? `≤${maxPrice.toLocaleString("en-US")}` : null,
+      selectedMode !== "all" ? selectedMode : null,
+    ].filter(Boolean);
+    const label = bits.join(" · ") || "Custom filter";
+    const qs = buildApiQueryString(1);
+    setSavedSearches(saveSearchQuery(label, qs));
+    haptic("light");
+    setJustSavedSearch(true);
+    setTimeout(() => setJustSavedSearch(false), 2000);
+  };
+
+  return (
                 <button
                   key={cat}
                   type="button"
@@ -665,6 +732,37 @@ export function CatalogBrowser({
         </div>
       </div>
 
+      {/* P42: Saved Searches 1-Tap Chips */}
+      {savedSearches.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="inline-flex items-center gap-1 text-ink-3">
+            <Bell className="h-3 w-3 text-accent" aria-hidden="true" />
+            Saved:
+          </span>
+          {savedSearches.map((entry) => (
+            <span
+              key={entry.id}
+              className="inline-flex items-center overflow-hidden rounded-full border border-line bg-surface"
+            >
+              <Link
+                href={`/?${entry.queryString}`}
+                className="px-3 py-1.5 font-medium text-ink transition-colors hover:text-accent"
+              >
+                {entry.label}
+              </Link>
+              <button
+                type="button"
+                aria-label={`Remove saved search ${entry.label}`}
+                onClick={() => setSavedSearches(removeSavedSearch(entry.id))}
+                className="px-2 py-1.5 text-ink-3 hover:text-danger"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Main Layout: Desktop Sticky Sidebar + Paginated Results */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[264px_1fr] lg:items-start lg:gap-7">
         <aside
@@ -733,14 +831,33 @@ export function CatalogBrowser({
             </p>
 
             {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-accent hover:underline lg:min-h-0"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("resetFilters")}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSaveCurrentSearch}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent/35 bg-accent-soft px-3 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink lg:min-h-8"
+                >
+                  {justSavedSearch ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      Saved search
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                      Save search
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-accent hover:underline lg:min-h-0"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("resetFilters")}
+                </button>
+              </div>
             )}
           </div>
 

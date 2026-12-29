@@ -198,6 +198,17 @@ export function ProductDetailPageClient({
       ? [{ label: "Type / mode", value: item.employmentType }]
       : []),
     ...(item.deadline ? [{ label: "Deadline / date", value: item.deadline }] : []),
+    ...(item.marketMedianETB
+      ? [
+          {
+            label: "Addis median",
+            value: item.dealPercentBelowMedian
+              ? `${formatETB(item.marketMedianETB)} (${item.dealPercentBelowMedian}% below avg)`
+              : formatETB(item.marketMedianETB),
+            tabular: true,
+          },
+        ]
+      : []),
     { label: "Currency", value: "ETB — Ethiopian Birr" },
     ...(formatConditionLabel(item.condition)
       ? [{ label: "Condition", value: formatConditionLabel(item.condition)! }]
@@ -425,6 +436,10 @@ export function ProductDetailPageClient({
                         Price drop -{item.priceDropPercent}%
                       </span>
                     </>
+                  ) : item.dealPercentBelowMedian ? (
+                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-bold text-accent tabular-nums">
+                      Great deal · {item.dealPercentBelowMedian}% below Addis avg
+                    </span>
                   ) : null}
                 </div>
               </div>

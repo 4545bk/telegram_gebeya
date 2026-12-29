@@ -158,6 +158,13 @@ export function ProductCard({
               <span className="shrink-0 rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold tabular-nums">
                 -{item.priceDropPercent}%
               </span>
+            ) : item.dealPercentBelowMedian ? (
+              <span
+                title={`${item.dealPercentBelowMedian}% below Addis category median`}
+                className="shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent tabular-nums"
+              >
+                -{item.dealPercentBelowMedian}% avg
+              </span>
             ) : null}
           </div>
           {item.size && (

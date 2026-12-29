@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getMongoDb } from "./mongo";
+import { annotateMarketDeals } from "./price-intel";
 import { readLocalOverrides } from "./store-actions";
 
 export const POST_TYPES = [
@@ -113,6 +114,8 @@ export interface CatalogItem {
   priceETB: number | null;
   previousPriceETB?: number | null;
   priceDropPercent?: number | null;
+  marketMedianETB?: number | null;
+  dealPercentBelowMedian?: number | null;
   currency: "ETB";
   phone: string | null;
   location: string | null;
@@ -510,7 +513,7 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         .limit(targetChannel ? 250 : 2000)
         .toArray();
 
-      const items = docs.map(normalizeRecord);
+      const items = annotateMarketDeals(docs.map(normalizeRecord));
       const result: CatalogLoadResult = {
         items,
         shops: buildShopSummaries(items, shopMetaMap),
@@ -565,9 +568,10 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         return b.messageId - a.messageId;
       });
 
+    const annotated = annotateMarketDeals(items);
     return {
-      items,
-      shops: buildShopSummaries(items),
+      items: annotated,
+      shops: buildShopSummaries(annotated),
       dataSource: "json",
     };
   } catch {
