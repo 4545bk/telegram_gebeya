@@ -80,6 +80,7 @@ export interface CatalogLoadResult {
   items: CatalogItem[];
   shops: ShopSummary[];
   dataSource: "mongodb" | "json";
+  dbError?: string;
 }
 
 const DATA_FILE_PATH = path.resolve(
@@ -283,52 +284,70 @@ export function buildShopSummaries(
 
 export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadResult> {
   const targetChannel = filterChannel?.trim().toLowerCase();
-  const db = await getMongoDb();
+
+  let db = null;
+  let dbError: string | undefined;
+  try {
+    db = await getMongoDb();
+  } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : "Database connection failed";
+    dbError = rawMsg.replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb$1://***@");
+    console.error("[bondasync-web] MongoDB connection error:", dbError);
+  }
 
   if (db) {
-    const shopsCol = db.collection<{
-      telegramHandle: string;
-      name?: string;
-      bio?: string | null;
-      claimed?: boolean;
-      isActive?: boolean;
-    }>("shops");
+    try {
+      const shopsCol = db.collection<{
+        telegramHandle: string;
+        name?: string;
+        bio?: string | null;
+        claimed?: boolean;
+        isActive?: boolean;
+      }>("shops");
 
-    const activeShops = await shopsCol
-      .find({
-        isActive: { $ne: false },
-        ...(targetChannel ? { telegramHandle: targetChannel } : {}),
-      })
-      .toArray();
+      const activeShops = await shopsCol
+        .find({
+          isActive: { $ne: false },
+          ...(targetChannel ? { telegramHandle: targetChannel } : {}),
+        })
+        .toArray();
 
-    const activeHandles = new Set(activeShops.map((s) => s.telegramHandle.toLowerCase()));
-    const shopMetaMap = new Map(
-      activeShops.map((s) => [
-        s.telegramHandle.toLowerCase(),
-        { name: s.name, bio: s.bio ?? null, claimed: s.claimed === true },
-      ])
-    );
+      const activeHandles = new Set(activeShops.map((s) => s.telegramHandle.toLowerCase()));
+      const shopMetaMap = new Map(
+        activeShops.map((s) => [
+          s.telegramHandle.toLowerCase(),
+          { name: s.name, bio: s.bio ?? null, claimed: s.claimed === true },
+        ])
+      );
 
-    if (activeHandles.size === 0) {
-      return { items: [], shops: [], dataSource: "mongodb" };
+      if (activeHandles.size === 0) {
+        return { items: [], shops: [], dataSource: "mongodb" };
+      }
+
+      const productsCol = db.collection<RawIngestRecord>("products");
+      const docs = await productsCol
+        .find({
+          channel: { $in: Array.from(activeHandles) },
+          isProduct: { $ne: false },
+        })
+        .sort({ postedAt: -1, messageId: -1 })
+        .limit(targetChannel ? 100 : 300)
+        .toArray();
+
+      const items = docs.map(normalizeRecord);
+      return {
+        items,
+        shops: buildShopSummaries(items, shopMetaMap),
+        dataSource: "mongodb",
+      };
+    } catch (error) {
+      dbError = error instanceof Error ? error.message : "Database query failed";
+      console.error("[bondasync-web] MongoDB query error:", dbError);
     }
+  }
 
-    const productsCol = db.collection<RawIngestRecord>("products");
-    const docs = await productsCol
-      .find({
-        channel: { $in: Array.from(activeHandles) },
-        isProduct: { $ne: false },
-      })
-      .sort({ postedAt: -1, messageId: -1 })
-      .limit(targetChannel ? 100 : 300)
-      .toArray();
-
-    const items = docs.map(normalizeRecord);
-    return {
-      items,
-      shops: buildShopSummaries(items, shopMetaMap),
-      dataSource: "mongodb",
-    };
+  if (dbError) {
+    return { items: [], shops: [], dataSource: "mongodb", dbError };
   }
 
   // Local JSON fallback (when MONGODB_URI is not yet configured)

@@ -6,7 +6,7 @@ import { loadCatalog } from "@/lib/listings";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const { items, shops, dataSource } = await loadCatalog();
+  const { items, shops, dataSource, dbError } = await loadCatalog();
   const aiCount = items.filter((i) => i.aiExtracted).length;
   const availableCount = items.filter((i) => i.status === "available").length;
 
@@ -121,7 +121,18 @@ export default async function HomePage() {
         )}
 
         {/* Global Searchable Catalog */}
-        {items.length === 0 ? (
+        {dbError ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-900">
+            <h2 className="text-base font-bold">Database connection issue</h2>
+            <p className="mt-1">
+              Check your <code className="font-semibold">MONGODB_URI</code> and{" "}
+              <code className="font-semibold">MONGODB_DB</code> environment variables
+              in Vercel and confirm Atlas Network Access allows{" "}
+              <code className="font-semibold">0.0.0.0/0</code>.
+            </p>
+            <p className="mt-2 font-mono text-xs text-rose-700">{dbError}</p>
+          </div>
+        ) : items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#d9d7cf] bg-white p-10 text-center">
             <h2 className="text-lg font-bold text-[#111110]">
               No synced listings found yet
