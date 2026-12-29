@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
+import { detectConciergeIntent } from "./concierge";
+import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
@@ -205,5 +207,47 @@ describe("Smart Query Parser & Windowed Pagination (P36.1 & P36.5)", () => {
     expect(getPaginationWindow(2, 18)).toEqual([1, 2, 3, 4, 5, "ellipsis", 18]);
     expect(getPaginationWindow(9, 18)).toEqual([1, "ellipsis", 8, 9, 10, "ellipsis", 18]);
     expect(getPaginationWindow(17, 18)).toEqual([1, "ellipsis", 14, 15, 16, 17, 18]);
+  });
+});
+
+describe("AI Personalization Feed & Gebeya Concierge (P37-P40)", () => {
+  const nowMs = Date.parse("2026-12-29T15:00:00.000Z");
+
+  it("ranks items matching user taste & followed channels higher and enforces shop diversity", () => {
+    const pool = [
+      makeItem({ id: "a-1", channel: "spamshop", category: "fashion", priceETB: 1000, viewsRaw: "5K" }),
+      makeItem({ id: "a-2", channel: "spamshop", category: "fashion", priceETB: 1000, viewsRaw: "5K" }),
+      makeItem({ id: "a-3", channel: "spamshop", category: "fashion", priceETB: 1000, viewsRaw: "5K" }),
+      makeItem({ id: "b-1", channel: "phoneshop", category: "phones", location: "Bole", priceETB: 55000, viewsRaw: "300" }),
+    ];
+
+    const feed = rankPersonalizedFeed(
+      pool,
+      {
+        categories: { phones: 15 },
+        locations: { Bole: 10 },
+        followedChannels: ["phoneshop"],
+        priceAnchorETB: 60000,
+      },
+      "for_you",
+      4,
+      nowMs
+    );
+
+    expect(feed[0]?.item.id).toBe("b-1");
+    const spamCount = feed.filter((f) => f.item.channel === "spamshop").length;
+    expect(spamCount).toBeLessThanOrEqual(2);
+  });
+
+  it("detects natural-language sector, mode, location, and budget intent", () => {
+    const jobIntent = detectConciergeIntent("Find me remote jobs in Bole");
+    expect(jobIntent.sector).toBe("job");
+    expect(jobIntent.mode).toBe("Remote");
+    expect(jobIntent.location).toBe("Bole");
+
+    const phoneIntent = detectConciergeIntent("Show me laptop in Bole under 50k");
+    expect(phoneIntent.cleanedQuery).toBe("laptop");
+    expect(phoneIntent.location).toBe("Bole");
+    expect(phoneIntent.maxPrice).toBe(50000);
   });
 });

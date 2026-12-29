@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Bookmark, Flame, ImageOff, Store, TrendingDown } from "lucide-react";
+import { ArrowUpRight, ImageOff, Store, TrendingDown } from "lucide-react";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
-import { getCategoryLabel } from "@/lib/i18n";
-import { formatETB, formatPostDate, formatRecencyLabel } from "./categories";
+import { formatETB, formatRecencyLabel } from "./categories";
+import { DiscoveryFeedSection } from "./DiscoveryFeedSection";
+import { GebeyaConcierge } from "./GebeyaConcierge";
 import { useLanguage } from "./LanguageProvider";
 import { RecentlyViewedRail } from "./RecentlyViewedRail";
-import { useWatchlist } from "./WatchlistProvider";
 
 interface HomeShowcaseProps {
   shops: ShopSummary[];
@@ -25,7 +25,6 @@ export function HomeShowcase({
   categoryCount,
 }: HomeShowcaseProps) {
   const { locale, t } = useLanguage();
-  const { isSaved, toggleSave } = useWatchlist();
 
   return (
     <>
@@ -64,6 +63,9 @@ export function HomeShowcase({
             <dd className="mt-0.5 font-display text-xl font-semibold text-ink tabular-nums">
               {categoryCount}
             </dd>
+          </div>
+          <div className="sm:ml-auto">
+            <GebeyaConcierge />
           </div>
         </dl>
       </section>
@@ -136,100 +138,8 @@ export function HomeShowcase({
         </section>
       )}
 
-      {/* P13: Fresh Drops Today Rail */}
-      {freshDrops.length > 0 && (
-        <section aria-labelledby="fresh-drops-heading" className="mb-8 sm:mb-10">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2
-              id="fresh-drops-heading"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2"
-            >
-              <Flame className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-              {t("freshDropsTitle")}
-            </h2>
-            <span className="text-xs text-ink-3">{t("freshDropsSub")}</span>
-          </div>
-
-          <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
-            {freshDrops.map((item) => {
-              const detailHref = `/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
-              const saved = isSaved(item.id);
-              const cover = item.images[0];
-              return (
-                <article
-                  key={item.id}
-                  className="group relative flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-shadow motion-safe:hover:shadow-card sm:w-52"
-                >
-                  <Link
-                    href={detailHref}
-                    className="relative aspect-[4/5] w-full overflow-hidden bg-surface-2"
-                  >
-                    {cover ? (
-                      <img
-                        src={cover}
-                        alt={item.title}
-                        width={220}
-                        height={275}
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.04]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-ink-3">
-                        <ImageOff className="h-5 w-5" aria-hidden="true" />
-                      </div>
-                    )}
-
-                    <span className="absolute left-2 top-2 rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-ink backdrop-blur-sm">
-                      {getCategoryLabel(item.category, locale)}
-                    </span>
-                  </Link>
-
-                  <button
-                    type="button"
-                    aria-pressed={saved}
-                    aria-label={saved ? `${t("savedItem")}: ${item.title}` : `${t("saveItem")}: ${item.title}`}
-                    onClick={() => toggleSave(item)}
-                    className="absolute right-1.5 top-1.5 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full bg-surface/85 text-ink backdrop-blur-sm transition-colors hover:bg-surface"
-                  >
-                    <Bookmark
-                      className={`h-4 w-4 ${
-                        saved ? "fill-accent text-accent" : "text-ink-2"
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  <div className="flex flex-1 flex-col p-3">
-                    <p className="truncate text-sm font-bold text-ink tabular-nums">
-                      {formatETB(item.priceETB)}
-                    </p>
-                    <Link
-                      href={detailHref}
-                      className="mt-0.5 line-clamp-1 text-xs font-medium text-ink transition-colors hover:text-accent"
-                    >
-                      {item.title}
-                    </Link>
-                    <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-[11px] text-ink-3">
-                      <Link
-                        href={`/s/${encodeURIComponent(item.channel)}`}
-                        className="truncate font-semibold text-accent hover:underline"
-                        translate="no"
-                      >
-                        @{item.channel}
-                      </Link>
-                      <span className="shrink-0 tabular-nums">
-                        {formatPostDate(item.postedAt)}
-                      </span>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      {/* P38-P39: Personalized For You / Trending / Following Discovery Feed */}
+      <DiscoveryFeedSection initialDrops={freshDrops} />
 
       {/* Horizontal Featured Storefronts Rail */}
       {shops.length > 0 && (

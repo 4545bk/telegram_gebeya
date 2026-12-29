@@ -5,6 +5,7 @@ import { ArrowLeft, Clock, Zap } from "lucide-react";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import { formatRecencyLabel } from "@/components/categories";
+import { FollowButton } from "@/components/FollowButton";
 import { ShopHeaderActions } from "@/components/ShopClaimModal";
 import { ShopMobileActionBar } from "@/components/ShopMobileActionBar";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -226,7 +227,10 @@ export default async function ShopStorefrontPage({
               </div>
             </div>
 
-            <ShopHeaderActions channel={summary.channel} />
+            <div className="flex flex-wrap items-center gap-2">
+              <FollowButton channel={summary.channel} />
+              <ShopHeaderActions channel={summary.channel} />
+            </div>
           </div>
         </div>
       </section>

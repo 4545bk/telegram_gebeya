@@ -24,10 +24,12 @@ import {
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
 import { recordRecentlyViewed } from "@/lib/recently-viewed";
+import { recordItemTasteSignal } from "@/lib/taste";
 import { haptic, openExternal } from "@/lib/telegram";
 import { trackEvent } from "@/lib/track-client";
 import { AnalyticsBeacon } from "./AnalyticsBeacon";
 import { formatConditionLabel, formatETB, formatPostDate, formatRecencyLabel } from "./categories";
+import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
 import { useLanguage } from "./LanguageProvider";
 import { ProductCard } from "./ProductCard";
@@ -68,6 +70,7 @@ export function ProductDetailPageClient({
 
   useEffect(() => {
     recordRecentlyViewed(item);
+    recordItemTasteSignal(item, "view");
   }, [item]);
 
   const handleGalleryScroll = () => {
@@ -527,69 +530,67 @@ export function ProductDetailPageClient({
                 </button>
               </div>
 
-              {/* Seller Trust Card */}
-              <Link
-                href={`/s/${encodeURIComponent(item.channel)}`}
-                className="group flex items-center gap-3.5 rounded-2xl border border-line bg-surface-2/60 p-3.5 transition-colors hover:border-line-strong hover:bg-surface-2"
-              >
-                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
-                  {shop?.previewImage ? (
-                    <img
-                      src={shop.previewImage}
-                      alt={shop.name}
-                      width={56}
-                      height={56}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-sm font-bold uppercase text-accent">
-                      {item.channel.slice(0, 2)}
-                    </div>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p
-                      className="truncate text-sm font-semibold text-ink group-hover:text-accent"
-                      translate="no"
-                    >
-                      @{item.channel}
-                    </p>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        shop?.claimed
-                          ? "bg-gold-soft text-gold"
-                          : "bg-accent-soft text-accent"
-                      }`}
-                    >
-                      {shop?.claimed ? t("sellerVerified") : t("sellerAutoSynced")}
-                    </span>
-                    {recencyLabel && (
-                      <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-2">
-                        {recencyLabel}
-                      </span>
+              {/* Seller Trust Card + 1-Tap Follow */}
+              <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-2/60 p-3.5">
+                <Link
+                  href={`/s/${encodeURIComponent(item.channel)}`}
+                  className="group flex min-w-0 flex-1 items-center gap-3.5"
+                >
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
+                    {shop?.previewImage ? (
+                      <img
+                        src={shop.previewImage}
+                        alt={shop.name}
+                        width={56}
+                        height={56}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-sm font-bold uppercase text-accent">
+                        {item.channel.slice(0, 2)}
+                      </div>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
-                    {shop ? (
-                      <>
-                        {shop.availableCount} {t("headerAvailable")} ·{" "}
-                        {shop.soldCount} {t("sold").toLowerCase()}
-                      </>
-                    ) : (
-                      "Public Telegram storefront"
-                    )}
-                  </p>
-                </div>
 
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent">
-                  <Store className="h-4 w-4 sm:hidden" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t("visitStorefront")}</span>
-                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                </span>
-              </Link>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p
+                        className="truncate text-sm font-semibold text-ink group-hover:text-accent"
+                        translate="no"
+                      >
+                        @{item.channel}
+                      </p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          shop?.claimed
+                            ? "bg-gold-soft text-gold"
+                            : "bg-accent-soft text-accent"
+                        }`}
+                      >
+                        {shop?.claimed ? t("sellerVerified") : t("sellerAutoSynced")}
+                      </span>
+                      {recencyLabel && (
+                        <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-2">
+                          {recencyLabel}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
+                      {shop ? (
+                        <>
+                          {shop.availableCount} {t("headerAvailable")} ·{" "}
+                          {shop.soldCount} {t("sold").toLowerCase()}
+                        </>
+                      ) : (
+                        "Public Telegram storefront"
+                      )}
+                    </p>
+                  </div>
+                </Link>
+
+                <FollowButton channel={item.channel} compact />
+              </div>
 
               {/* Specifications Table */}
               <div>

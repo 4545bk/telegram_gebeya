@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { CatalogItem, Category, ListingStatus } from "@/lib/listings";
+import { recordItemTasteSignal } from "@/lib/taste";
 import { haptic } from "@/lib/telegram";
 
 const STORAGE_KEY = "tg_gebeya_watchlist_v1";
@@ -105,6 +106,9 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       haptic("light");
       setSavedItems((prev) => {
         const exists = prev.some((entry) => entry.id === item.id);
+        if (!exists) {
+          recordItemTasteSignal(item, "save");
+        }
         const next = exists
           ? prev.filter((entry) => entry.id !== item.id)
           : [toSnapshot(item), ...prev].slice(0, MAX_SAVED_ITEMS);
