@@ -19,6 +19,7 @@ import {
   Share2,
   Sparkles,
   Store,
+  ZoomIn,
 } from "lucide-react";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
@@ -27,6 +28,7 @@ import { haptic, openExternal } from "@/lib/telegram";
 import { trackEvent } from "@/lib/track-client";
 import { AnalyticsBeacon } from "./AnalyticsBeacon";
 import { formatConditionLabel, formatETB, formatPostDate, formatRecencyLabel } from "./categories";
+import { ImageLightbox } from "./ImageLightbox";
 import { useLanguage } from "./LanguageProvider";
 import { ProductCard } from "./ProductCard";
 import { getSectorLabel, SECTOR_META } from "./sectors";
@@ -49,6 +51,12 @@ export function ProductDetailPageClient({
 
   const [photoIdx, setPhotoIdx] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+  const [hoverZoom, setHoverZoom] = useState<{ active: boolean; x: number; y: number }>({
+    active: false,
+    x: 50,
+    y: 50,
+  });
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [refCopied, setRefCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [reportedSold, setReportedSold] = useState(item.status === "sold");
@@ -264,17 +272,51 @@ export function ProductDetailPageClient({
                             <span className="text-xs">Image unavailable</span>
                           </div>
                         ) : (
-                          <img
-                            src={img}
-                            alt={`${item.title} — photo ${idx + 1} of ${item.images.length}`}
-                            width={800}
-                            height={1000}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setFailedImages((prev) => ({ ...prev, [idx]: true }))
+                          <div
+                            onMouseMove={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const x = Math.max(
+                                0,
+                                Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)
+                              );
+                              const y = Math.max(
+                                0,
+                                Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)
+                              );
+                              setHoverZoom({ active: true, x, y });
+                            }}
+                            onMouseLeave={() =>
+                              setHoverZoom((prev) => ({ ...prev, active: false }))
                             }
-                            className="h-full w-full object-contain"
-                          />
+                            onClick={() => setLightboxOpen(true)}
+                            className="relative h-full w-full cursor-zoom-in overflow-hidden"
+                          >
+                            <img
+                              src={img}
+                              alt={`${item.title} — photo ${idx + 1} of ${item.images.length}`}
+                              width={800}
+                              height={1000}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedImages((prev) => ({ ...prev, [idx]: true }))
+                              }
+                              style={
+                                hoverZoom.active && idx === photoIdx
+                                  ? { transformOrigin: `${hoverZoom.x}% ${hoverZoom.y}%` }
+                                  : undefined
+                              }
+                              className={`h-full w-full object-contain transition-transform duration-150 ${
+                                hoverZoom.active && idx === photoIdx
+                                  ? "md:scale-[2.15]"
+                                  : "scale-100"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-ink/75 px-2.5 py-1 text-[11px] font-semibold text-surface backdrop-blur-sm">
+                              <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span className="hidden md:inline">Hover or tap to zoom</span>
+                              <span className="md:hidden">Tap to zoom</span>
+                            </span>
+                          </div>
                         )}
                       </div>
                     ))
@@ -715,6 +757,13 @@ export function ProductDetailPageClient({
           </button>
         </div>
       </div>
+      <ImageLightbox
+        open={lightboxOpen}
+        images={item.images}
+        title={item.title}
+        initialIndex={photoIdx}
+        onClose={() => setLightboxOpen(false)}
+      />
     </>
   );
 }

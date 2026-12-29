@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import type { CatalogItem } from "./listings";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
@@ -6,6 +7,7 @@ import {
   buildFacets,
   expandTokens,
   isWithinEditDistanceOne,
+  parseSmartQuery,
   parseViewsCount,
   scoreItem,
 } from "./search";
@@ -174,5 +176,34 @@ describe("Telegram Bot commands & Mini App deep-links", () => {
     );
     expect(resolveTelegramStartParam("cat_phones")).toBe("/?category=phones");
     expect(resolveTelegramStartParam("invalid/../etc")).toBeNull();
+  });
+});
+
+describe("Smart Query Parser & Windowed Pagination (P36.1 & P36.5)", () => {
+  it("extracts inline budget, location, and size from natural queries", () => {
+    expect(parseSmartQuery("iphone 13 bole under 70k")).toEqual({
+      cleanedQuery: "iphone 13",
+      extractedMinPrice: null,
+      extractedMaxPrice: 70000,
+      extractedLocation: "Bole",
+      extractedSize: null,
+    });
+    expect(parseSmartQuery("ጫማ size 42 under 5000")).toEqual({
+      cleanedQuery: "ጫማ",
+      extractedMinPrice: null,
+      extractedMaxPrice: 5000,
+      extractedLocation: null,
+      extractedSize: "42",
+    });
+    // Transliterations + English plural stemming
+    expect(expandTokens("chama")[0]).toContain("shoes");
+    expect(expandTokens("jackets")[0]).toContain("jacket");
+  });
+
+  it("generates clean Prev 1 2 3 4 5 ... N Next pagination windows", () => {
+    expect(getPaginationWindow(1, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(getPaginationWindow(2, 18)).toEqual([1, 2, 3, 4, 5, "ellipsis", 18]);
+    expect(getPaginationWindow(9, 18)).toEqual([1, "ellipsis", 8, 9, 10, "ellipsis", 18]);
+    expect(getPaginationWindow(17, 18)).toEqual([1, "ellipsis", 14, 15, 16, 17, 18]);
   });
 });

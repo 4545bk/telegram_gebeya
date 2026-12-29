@@ -75,9 +75,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const shop = pickStr(sp.shop).trim().toLowerCase() || "all";
   const size = pickStr(sp.size).trim() || "all";
   const location = pickStr(sp.location).trim() || "all";
+  const rawMinPrice = pickStr(sp.minPrice);
+  const parsedMinPrice = rawMinPrice ? Number(rawMinPrice) : Number.NaN;
+  const minPrice = Number.isFinite(parsedMinPrice) ? parsedMinPrice : null;
   const rawMaxPrice = pickStr(sp.maxPrice);
   const parsedMaxPrice = rawMaxPrice ? Number(rawMaxPrice) : Number.NaN;
   const maxPrice = Number.isFinite(parsedMaxPrice) ? parsedMaxPrice : null;
+  const rawPage = pickStr(sp.page);
+  const parsedPage = rawPage ? Number.parseInt(rawPage, 10) : 1;
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const availableOnly =
     pickStr(sp.available) === "1" || pickStr(sp.availableOnly) === "true";
   const rawSort = pickStr(sp.sort) as SortMode;
@@ -95,10 +101,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     shop,
     size,
     location,
+    minPrice: minPrice ?? undefined,
     maxPrice: maxPrice ?? undefined,
     availableOnly,
     sort,
-    cursor: 0,
+    page,
     limit: 24,
   });
 
@@ -107,7 +114,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
   const categoryCount = facets.categories.length;
 
-  const isLandingView = !q && sector === "all" && category === "all" && shop === "all";
+  const isLandingView = !q && sector === "all" && category === "all" && shop === "all" && page === 1;
   const freshDrops = isLandingView ? selectFreshDrops(initialSearch.items, 10) : [];
   const priceDrops = isLandingView
     ? initialSearch.items
@@ -128,9 +135,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     shop,
     size,
     location,
+    minPrice,
     maxPrice,
     availableOnly,
     sort,
+    page,
   };
 
   return (

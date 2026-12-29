@@ -1,7 +1,21 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
-import { formatETB } from "./categories";
+import { useMemo, useState } from "react";
+import { RotateCcw, Search } from "lucide-react";
+
+interface BudgetPreset {
+  label: string;
+  min: number | null;
+  max: number | null;
+}
+
+const BUDGET_PRESETS: BudgetPreset[] = [
+  { label: "≤ 1,000", min: null, max: 1000 },
+  { label: "1K – 5K", min: 1000, max: 5000 },
+  { label: "5K – 25K", min: 5000, max: 25000 },
+  { label: "25K – 100K", min: 25000, max: 100000 },
+  { label: "100K+", min: 100000, max: null },
+];
 
 interface FilterPanelProps {
   idPrefix: string;
@@ -19,9 +33,9 @@ interface FilterPanelProps {
   locations: string[];
   selectedLocation: string;
   onLocationChange: (loc: string) => void;
-  highestPrice: number;
-  maxPrice: number;
-  onMaxPriceChange: (val: number) => void;
+  minPrice: number | null;
+  maxPrice: number | null;
+  onPriceRangeChange: (min: number | null, max: number | null) => void;
   availableOnly: boolean;
   onAvailableOnlyChange: (val: boolean) => void;
   hasActiveFilters: boolean;
@@ -44,16 +58,23 @@ export function FilterPanel({
   locations,
   selectedLocation,
   onLocationChange,
-  highestPrice,
+  minPrice,
   maxPrice,
-  onMaxPriceChange,
+  onPriceRangeChange,
   availableOnly,
   onAvailableOnlyChange,
   hasActiveFilters,
   onReset,
 }: FilterPanelProps) {
-  const step = highestPrice > 20000 ? 500 : 50;
-  const minPrice = Math.min(200, highestPrice);
+  const [shopSearch, setShopSearch] = useState("");
+  const [showAllShops, setShowAllShops] = useState(false);
+
+  const filteredShops = useMemo(() => {
+    const q = shopSearch.trim().replace(/^@/, "").toLowerCase();
+    const list = q ? shops.filter((s) => s.toLowerCase().includes(q)) : shops;
+    if (showAllShops || q.length > 0) return list.slice(0, 40);
+    return list.slice(0, 12);
+  }, [shops, shopSearch, showAllShops]);
 
   const availabilityLabel =
     selectedSector === "job" || selectedSector === "opportunity"
@@ -62,12 +83,12 @@ export function FilterPanel({
 
   const priceLegend =
     selectedSector === "job"
-      ? "Max salary"
+      ? "Salary range (ETB)"
       : selectedSector === "real_estate"
-        ? "Max rent / price"
+        ? "Rent / price (ETB)"
         : selectedSector === "event"
-          ? "Max ticket / fee"
-          : "Max price";
+          ? "Ticket / fee (ETB)"
+          : "Price range (ETB)";
 
   const sizeLegend =
     selectedSector === "real_estate" ? "Bedrooms / spec" : "Size / spec";
@@ -85,6 +106,13 @@ export function FilterPanel({
         ? "border-accent bg-accent text-accent-ink"
         : "border-line bg-surface-2 text-ink-2 hover:border-line-strong hover:text-ink"
     }`;
+
+  const parseInputNum = (val: string): number | null => {
+    const cleaned = val.replace(/[^\d]/g, "");
+    if (!cleaned) return null;
+    const n = Number.parseInt(cleaned, 10);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
 
   return (
     <div className="space-y-5">
@@ -107,9 +135,7 @@ export function FilterPanel({
 
       {modes.length > 0 && onModeChange && (
         <fieldset className="space-y-2">
-          <legend className="text-xs font-semibold text-ink">
-            Type / mode
-          </legend>
+          <legend className="text-xs font-semibold text-ink">Type / mode</legend>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -134,34 +160,64 @@ export function FilterPanel({
         </fieldset>
       )}
 
-      <fieldset className="space-y-2">
-        <legend className="flex w-full items-center justify-between text-xs font-semibold text-ink">
-          <span>{priceLegend}</span>
-          <span className="font-semibold text-accent tabular-nums">
-            {maxPrice >= highestPrice ? "Any" : formatETB(maxPrice)}
-          </span>
-        </legend>
-        <div className="rounded-xl border border-line bg-surface-2 px-3.5 py-3">
-          <label htmlFor={`${idPrefix}-max-price`} className="sr-only">
-            Maximum amount in Ethiopian Birr
-          </label>
-          <input
-            id={`${idPrefix}-max-price`}
-            type="range"
-            min={minPrice}
-            max={highestPrice}
-            step={step}
-            value={Math.min(maxPrice, highestPrice)}
-            onChange={(e) => onMaxPriceChange(Number(e.target.value))}
-            className="w-full accent-[var(--accent)]"
-          />
-          <div className="mt-1 flex justify-between text-[11px] text-ink-3 tabular-nums">
-            <span>{formatETB(minPrice)}</span>
-            <span>{formatETB(highestPrice)}</span>
+      {/* P36.4: Scalable Min/Max ETB Inputs + Smart Budget Presets */}
+      <fieldset className="space-y-2.5">
+        <legend className="text-xs font-semibold text-ink">{priceLegend}</legend>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor={`${idPrefix}-min-price`} className="sr-only">
+              Minimum price in ETB
+            </label>
+            <input
+              id={`${idPrefix}-min-price`}
+              type="text"
+              inputMode="numeric"
+              placeholder="Min ETB"
+              value={minPrice ?? ""}
+              onChange={(e) => onPriceRangeChange(parseInputNum(e.target.value), maxPrice)}
+              className="min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3 text-xs font-medium text-ink placeholder:text-ink-3 focus:border-accent focus:bg-surface tabular-nums"
+            />
           </div>
+          <div>
+            <label htmlFor={`${idPrefix}-max-price`} className="sr-only">
+              Maximum price in ETB
+            </label>
+            <input
+              id={`${idPrefix}-max-price`}
+              type="text"
+              inputMode="numeric"
+              placeholder="Max ETB"
+              value={maxPrice ?? ""}
+              onChange={(e) => onPriceRangeChange(minPrice, parseInputNum(e.target.value))}
+              className="min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3 text-xs font-medium text-ink placeholder:text-ink-3 focus:border-accent focus:bg-surface tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {BUDGET_PRESETS.map((preset) => {
+            const active = minPrice === preset.min && maxPrice === preset.max;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  active
+                    ? onPriceRangeChange(null, null)
+                    : onPriceRangeChange(preset.min, preset.max)
+                }
+                className={chipClass(active)}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
         </div>
       </fieldset>
 
+      {/* P36.4: Scalable Searchable Top-12 Channel Picker (500K-channel ready) */}
       {showShopFilter && shops.length > 1 && (
         <fieldset className="space-y-2">
           <legend className="text-xs font-semibold text-ink">
@@ -170,7 +226,25 @@ export function FilterPanel({
               ({shops.length})
             </span>
           </legend>
-          <div className="flex flex-wrap gap-1.5 lg:max-h-48 lg:overflow-y-auto lg:pr-1">
+
+          {shops.length > 10 && (
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3"
+              />
+              <input
+                type="search"
+                value={shopSearch}
+                onChange={(e) => setShopSearch(e.target.value)}
+                placeholder="Find @channel…"
+                aria-label="Filter channels list"
+                className="min-h-10 w-full rounded-xl border border-line bg-surface-2 pl-8 pr-3 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:bg-surface"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-1.5 lg:max-h-44 lg:overflow-y-auto lg:pr-1">
             <button
               type="button"
               aria-pressed={selectedShop === "all"}
@@ -179,7 +253,7 @@ export function FilterPanel({
             >
               All channels
             </button>
-            {shops.map((shop) => (
+            {filteredShops.map((shop) => (
               <button
                 key={shop}
                 type="button"
@@ -192,6 +266,16 @@ export function FilterPanel({
               </button>
             ))}
           </div>
+
+          {!shopSearch && shops.length > 12 && (
+            <button
+              type="button"
+              onClick={() => setShowAllShops((prev) => !prev)}
+              className="text-xs font-semibold text-accent hover:underline"
+            >
+              {showAllShops ? "Show fewer" : `Show more channels (${shops.length})`}
+            </button>
+          )}
         </fieldset>
       )}
 
@@ -207,7 +291,7 @@ export function FilterPanel({
             >
               All areas
             </button>
-            {locations.map((loc) => (
+            {locations.slice(0, 14).map((loc) => (
               <button
                 key={loc}
                 type="button"
@@ -234,7 +318,7 @@ export function FilterPanel({
             >
               Any
             </button>
-            {sizes.map((size) => (
+            {sizes.slice(0, 16).map((size) => (
               <button
                 key={size}
                 type="button"

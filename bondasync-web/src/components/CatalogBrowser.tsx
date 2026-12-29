@@ -9,7 +9,10 @@ import { haptic } from "@/lib/telegram";
 import { CATEGORY_META } from "./categories";
 import { Dialog } from "./Dialog";
 import { FilterPanel } from "./FilterPanel";
+import { ImageLightbox } from "./ImageLightbox";
+import { JobListCard } from "./JobListCard";
 import { useLanguage } from "./LanguageProvider";
+import { PaginationBar } from "./PaginationBar";
 import { ProductCard } from "./ProductCard";
 import { ProductDetailSheet } from "./ProductDetailSheet";
 import { getSectorLabel, SECTOR_META, SECTOR_ORDER } from "./sectors";
@@ -22,9 +25,11 @@ export interface InitialFilterState {
   shop: string;
   size: string;
   location: string;
+  minPrice?: number | null;
   maxPrice: number | null;
   availableOnly: boolean;
   sort: SortMode;
+  page?: number;
 }
 
 interface CatalogBrowserProps {
@@ -43,8 +48,8 @@ export function CatalogBrowser({
   const { locale, t } = useLanguage();
   const [items, setItems] = useState<CatalogItem[]>(initialSearch.items);
   const [total, setTotal] = useState<number>(initialSearch.total);
-  const [nextCursor, setNextCursor] = useState<number | null>(initialSearch.nextCursor);
-  const [hasMore, setHasMore] = useState<boolean>(initialSearch.hasMore);
+  const [page, setPage] = useState<number>(initialSearch.page ?? initialFilters.page ?? 1);
+  const [totalPages, setTotalPages] = useState<number>(initialSearch.totalPages ?? 1);
   const [facets, setFacets] = useState(initialSearch.facets);
 
   const [query, setQuery] = useState(initialFilters.q);
@@ -54,18 +59,12 @@ export function CatalogBrowser({
   const [selectedCategory, setSelectedCategory] = useState(initialFilters.category);
   const [selectedSize, setSelectedSize] = useState(initialFilters.size);
   const [selectedLocation, setSelectedLocation] = useState(initialFilters.location);
+  const [minPrice, setMinPrice] = useState<number | null>(initialFilters.minPrice ?? null);
+  const [maxPrice, setMaxPrice] = useState<number | null>(initialFilters.maxPrice ?? null);
   const [availableOnly, setAvailableOnly] = useState(initialFilters.availableOnly);
   const [sortBy, setSortBy] = useState<SortMode>(initialFilters.sort);
 
-  const highestPrice = facets.priceBounds.max || 5000;
-  const [maxPrice, setMaxPrice] = useState<number>(
-    initialFilters.maxPrice !== null
-      ? Math.min(initialFilters.maxPrice, highestPrice)
-      : highestPrice
-  );
-
   const [isFetching, setIsFetching] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
@@ -75,15 +74,19 @@ export function CatalogBrowser({
   const [reportedSoldIds, setReportedSoldIds] = useState<Record<string, boolean>>({});
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<CatalogItem | null>(null);
+  const [zoomItem, setZoomItem] = useState<CatalogItem | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
   const isFirstRender = useRef(true);
   const searchAbortRef = useRef<AbortController | null>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const resultsTopRef = useRef<HTMLDivElement>(null);
+
+  const PAGE_SIZE = 24;
 
   const buildApiQueryString = useCallback(
-    (cursorVal = 0) => {
+    (targetPage: number) => {
       const sp = new URLSearchParams();
       if (query.trim()) sp.set("q", query.trim());
       if (selectedSector !== "all") sp.set("sector", selectedSector);
@@ -93,11 +96,12 @@ export function CatalogBrowser({
       if (effectiveShop) sp.set("shop", effectiveShop);
       if (selectedSize !== "all") sp.set("size", selectedSize);
       if (selectedLocation !== "all") sp.set("location", selectedLocation);
-      if (maxPrice < highestPrice) sp.set("maxPrice", String(maxPrice));
+      if (minPrice !== null) sp.set("minPrice", String(minPrice));
+      if (maxPrice !== null) sp.set("maxPrice", String(maxPrice));
       if (availableOnly) sp.set("available", "1");
       sp.set("sort", sortBy);
-      if (cursorVal > 0) sp.set("cursor", String(cursorVal));
-      sp.set("limit", "24");
+      if (targetPage > 1) sp.set("page", String(targetPage));
+      sp.set("limit", String(PAGE_SIZE));
       return sp.toString();
     },
     [
@@ -109,57 +113,66 @@ export function CatalogBrowser({
       selectedShop,
       selectedSize,
       selectedLocation,
+      minPrice,
       maxPrice,
-      highestPrice,
       availableOnly,
       sortBy,
     ]
   );
 
   // Sync URL query params cleanly (preserving ?p=<id> if modal is open)
-  const syncUrlParams = useCallback(() => {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    const keepProduct = url.searchParams.get("p");
-    const next = new URLSearchParams();
+  const syncUrlParams = useCallback(
+    (targetPage: number) => {
+      if (typeof window === "undefined") return;
+      const url = new URL(window.location.href);
+      const keepProduct = url.searchParams.get("p");
+      const next = new URLSearchParams();
 
-    if (query.trim()) next.set("q", query.trim());
-    if (selectedSector !== "all") next.set("sector", selectedSector);
-    if (selectedMode !== "all") next.set("mode", selectedMode);
-    if (selectedCategory !== "all") next.set("category", selectedCategory);
-    if (!lockedShop && selectedShop !== "all") next.set("shop", selectedShop);
-    if (selectedSize !== "all") next.set("size", selectedSize);
-    if (selectedLocation !== "all") next.set("location", selectedLocation);
-    if (maxPrice < highestPrice) next.set("maxPrice", String(maxPrice));
-    if (availableOnly) next.set("available", "1");
-    if (sortBy !== (query.trim() ? "relevance" : "newest")) next.set("sort", sortBy);
-    if (keepProduct) next.set("p", keepProduct);
+      if (query.trim()) next.set("q", query.trim());
+      if (selectedSector !== "all") next.set("sector", selectedSector);
+      if (selectedMode !== "all") next.set("mode", selectedMode);
+      if (selectedCategory !== "all") next.set("category", selectedCategory);
+      if (!lockedShop && selectedShop !== "all") next.set("shop", selectedShop);
+      if (selectedSize !== "all") next.set("size", selectedSize);
+      if (selectedLocation !== "all") next.set("location", selectedLocation);
+      if (minPrice !== null) next.set("minPrice", String(minPrice));
+      if (maxPrice !== null) next.set("maxPrice", String(maxPrice));
+      if (availableOnly) next.set("available", "1");
+      if (sortBy !== (query.trim() ? "relevance" : "newest")) next.set("sort", sortBy);
+      if (targetPage > 1) next.set("page", String(targetPage));
+      if (keepProduct) next.set("p", keepProduct);
 
-    const qs = next.toString();
-    window.history.replaceState(null, "", `${url.pathname}${qs ? `?${qs}` : ""}${url.hash}`);
-  }, [
-    query,
-    selectedSector,
-    selectedMode,
-    selectedCategory,
-    lockedShop,
-    selectedShop,
-    selectedSize,
-    selectedLocation,
-    maxPrice,
-    highestPrice,
-    availableOnly,
-    sortBy,
-  ]);
+      const qs = next.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${url.pathname}${qs ? `?${qs}` : ""}${url.hash}`
+      );
+    },
+    [
+      query,
+      selectedSector,
+      selectedMode,
+      selectedCategory,
+      lockedShop,
+      selectedShop,
+      selectedSize,
+      selectedLocation,
+      minPrice,
+      maxPrice,
+      availableOnly,
+      sortBy,
+    ]
+  );
 
-  // Trigger server-side ranked search whenever filters change
+  // Trigger server-side ranked search whenever filters or page change
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
     }
 
-    syncUrlParams();
+    syncUrlParams(page);
 
     const timer = setTimeout(async () => {
       searchAbortRef.current?.abort();
@@ -169,15 +182,15 @@ export function CatalogBrowser({
       setIsFetching(true);
       setFetchError(null);
       try {
-        const res = await fetch(`/api/search?${buildApiQueryString(0)}`, {
+        const res = await fetch(`/api/search?${buildApiQueryString(page)}`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(`Search returned HTTP ${res.status}`);
         const data = (await res.json()) as SearchResponse;
         setItems(data.items);
         setTotal(data.total);
-        setNextCursor(data.nextCursor);
-        setHasMore(data.hasMore);
+        setTotalPages(data.totalPages);
+        if (data.page !== page) setPage(data.page);
         setFacets(data.facets);
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
@@ -188,10 +201,10 @@ export function CatalogBrowser({
           setIsFetching(false);
         }
       }
-    }, 200);
+    }, 180);
 
     return () => clearTimeout(timer);
-  }, [buildApiQueryString, syncUrlParams]);
+  }, [buildApiQueryString, syncUrlParams, page]);
 
   // Autocomplete suggestions fetch
   useEffect(() => {
@@ -236,7 +249,7 @@ export function CatalogBrowser({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Deep link: open modal if ?p=<id> is present on mount
+  // Deep link: open modal if legacy ?p=<id> is present on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const paramId = params.get("p");
@@ -248,7 +261,6 @@ export function CatalogBrowser({
       return;
     }
 
-    // If deep-linked item is beyond page 1, fetch its channel directly
     const lastDash = paramId.lastIndexOf("-");
     if (lastDash > 0) {
       const channel = paramId.slice(0, lastDash);
@@ -269,31 +281,15 @@ export function CatalogBrowser({
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, []);
 
-  const handleLoadMore = async () => {
-    if (!hasMore || nextCursor === null || isLoadingMore) return;
-    setIsLoadingMore(true);
-    try {
-      const res = await fetch(`/api/search?${buildApiQueryString(nextCursor)}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as SearchResponse;
-      setItems((prev) => {
-        const seen = new Set(prev.map((i) => i.id));
-        const fresh = data.items.filter((i) => !seen.has(i.id));
-        return [...prev, ...fresh];
-      });
-      setNextCursor(data.nextCursor);
-      setHasMore(data.hasMore);
-      setTotal(data.total);
-    } catch {
-      setFetchError("Could not load more listings. Try again.");
-    } finally {
-      setIsLoadingMore(false);
-    }
-  };
+  const handlePageChange = useCallback((nextPage: number) => {
+    setPage(nextPage);
+    resultsTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
 
   const handleSelectSuggestion = (s: SearchSuggestion) => {
     setSuggestOpen(false);
     setActiveSuggestIdx(-1);
+    setPage(1);
     if (s.type === "category") {
       setSelectedCategory(s.value);
       setQuery("");
@@ -338,9 +334,11 @@ export function CatalogBrowser({
     setSelectedCategory("all");
     setSelectedLocation("all");
     setSelectedSize("all");
+    setMinPrice(null);
+    setMaxPrice(null);
     setAvailableOnly(false);
-    setMaxPrice(highestPrice);
     setSortBy("newest");
+    setPage(1);
     setSuggestOpen(false);
   };
 
@@ -355,7 +353,7 @@ export function CatalogBrowser({
     (selectedLocation !== "all" ? 1 : 0) +
     (selectedSize !== "all" ? 1 : 0) +
     (availableOnly ? 1 : 0) +
-    (maxPrice < highestPrice ? 1 : 0);
+    (minPrice !== null || maxPrice !== null ? 1 : 0);
 
   const hasActiveFilters =
     query.trim().length > 0 ||
@@ -381,8 +379,20 @@ export function CatalogBrowser({
     [sectorCountMap]
   );
 
+  // P36.3: Dedicated horizontal Job-Board layout for Jobs/Opportunities & text-only posts
+  const isJobBoardSector =
+    selectedSector === "job" || selectedSector === "opportunity";
+  const visualItems = useMemo(
+    () => (isJobBoardSector ? [] : items.filter((item) => item.images.length > 0)),
+    [items, isJobBoardSector]
+  );
+  const jobOrTextItems = useMemo(
+    () => (isJobBoardSector ? items : items.filter((item) => item.images.length === 0)),
+    [items, isJobBoardSector]
+  );
+
   return (
-    <div className="space-y-5">
+    <div ref={resultsTopRef} className="scroll-mt-20 space-y-5">
       {/* P32: Universal Multi-Sector Switcher */}
       {!lockedShop && (
         <div
@@ -393,7 +403,10 @@ export function CatalogBrowser({
           <button
             type="button"
             aria-pressed={selectedSector === "all"}
-            onClick={() => setSelectedSector("all")}
+            onClick={() => {
+              setSelectedSector("all");
+              setPage(1);
+            }}
             className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
               selectedSector === "all"
                 ? "border-ink bg-ink text-surface"
@@ -419,6 +432,7 @@ export function CatalogBrowser({
                 onClick={() => {
                   setSelectedSector(sec);
                   if (sec !== "product") setSelectedCategory("all");
+                  setPage(1);
                 }}
                 className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
                   active
@@ -440,67 +454,73 @@ export function CatalogBrowser({
       {/* Category Chip Rail (shown for All or Shopping sector) */}
       {(selectedSector === "all" || selectedSector === "product") &&
         facets.categories.length > 1 && (
-        <div
-          role="group"
-          aria-label="Filter by category"
-          className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0"
-        >
-          <button
-            type="button"
-            aria-pressed={selectedCategory === "all"}
-            onClick={() => setSelectedCategory("all")}
-            className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-colors ${
-              selectedCategory === "all"
-                ? "border-accent bg-accent text-accent-ink"
-                : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
-            }`}
+          <div
+            role="group"
+            aria-label="Filter by category"
+            className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0"
           >
-            <span>{t("allCategories")}</span>
-            <span
-              className={`tabular-nums ${
-                selectedCategory === "all" ? "text-accent-ink/80" : "text-ink-3"
+            <button
+              type="button"
+              aria-pressed={selectedCategory === "all"}
+              onClick={() => {
+                setSelectedCategory("all");
+                setPage(1);
+              }}
+              className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-colors ${
+                selectedCategory === "all"
+                  ? "border-accent bg-accent text-accent-ink"
+                  : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
               }`}
             >
-              {facets.totalCatalogCount}
-            </span>
-          </button>
-
-          {facets.categories.map(({ value: cat, count }) => {
-            const meta = CATEGORY_META[cat];
-            const Icon = meta.icon;
-            const active = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedCategory(cat)}
-                className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? "border-accent bg-accent text-accent-ink"
-                    : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
+              <span>{t("allCategories")}</span>
+              <span
+                className={`tabular-nums ${
+                  selectedCategory === "all" ? "text-accent-ink/80" : "text-ink-3"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{getCategoryLabel(cat, locale)}</span>
-                <span
-                  className={`tabular-nums ${
-                    active ? "text-accent-ink/80" : "text-ink-3"
+                {facets.totalCatalogCount}
+              </span>
+            </button>
+
+            {facets.categories.map(({ value: cat, count }) => {
+              const meta = CATEGORY_META[cat];
+              const Icon = meta.icon;
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    setPage(1);
+                  }}
+                  className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "border-accent bg-accent text-accent-ink"
+                      : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
                   }`}
                 >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{getCategoryLabel(cat, locale)}</span>
+                  <span
+                    className={`tabular-nums ${
+                      active ? "text-accent-ink/80" : "text-ink-3"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
       {/* Search with Autocomplete, Sort & Mobile Filter Trigger */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <div ref={searchBoxRef} role="search" className="relative flex-1">
           <label htmlFor="catalog-search" className="sr-only">
-            Search listings by title, brand, size, location, Amharic keyword, or shop
+            Search listings by title, brand, size, location, budget, Amharic keyword, or channel
           </label>
           <Search
             aria-hidden="true"
@@ -519,6 +539,7 @@ export function CatalogBrowser({
             onFocus={() => setSuggestOpen(true)}
             onChange={(e) => {
               setQuery(e.target.value);
+              setPage(1);
               setSuggestOpen(true);
               if (e.target.value.trim() && sortBy === "newest") {
                 setSortBy("relevance");
@@ -542,7 +563,11 @@ export function CatalogBrowser({
                 setSuggestOpen(false);
               }
             }}
-            placeholder={t("searchPlaceholder")}
+            placeholder={
+              locale === "am"
+                ? t("searchPlaceholder")
+                : 'Try "iphone bole under 70k", "ጫማ size 42", or "@hahujobs"…'
+            }
             className="min-h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-11 text-sm text-ink placeholder:text-ink-3 focus:border-accent"
           />
           {query && (
@@ -550,6 +575,7 @@ export function CatalogBrowser({
               type="button"
               onClick={() => {
                 setQuery("");
+                setPage(1);
                 setSuggestOpen(false);
               }}
               aria-label="Clear search"
@@ -611,7 +637,8 @@ export function CatalogBrowser({
           >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             <span>
-              {t("filtersLabel")}{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+              {t("filtersLabel")}
+              {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
             </span>
           </button>
 
@@ -622,7 +649,10 @@ export function CatalogBrowser({
             <select
               id="catalog-sort"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortMode)}
+              onChange={(e) => {
+                setSortBy(e.target.value as SortMode);
+                setPage(1);
+              }}
               className="min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm font-medium text-ink focus:border-accent sm:w-auto"
             >
               <option value="relevance">{t("sortRelevance")}</option>
@@ -635,8 +665,8 @@ export function CatalogBrowser({
         </div>
       </div>
 
-      {/* Main Layout: Desktop Sticky Sidebar + Server-Paginated Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_1fr] lg:items-start lg:gap-7">
+      {/* Main Layout: Desktop Sticky Sidebar + Paginated Results */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[264px_1fr] lg:items-start lg:gap-7">
         <aside
           aria-label="Filters"
           className="sticky top-[calc(var(--safe-top)+5rem)] hidden max-h-[calc(100dvh-6.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 lg:block"
@@ -646,35 +676,53 @@ export function CatalogBrowser({
             selectedSector={selectedSector}
             modes={modes}
             selectedMode={selectedMode}
-            onModeChange={setSelectedMode}
+            onModeChange={(val) => {
+              setSelectedMode(val);
+              setPage(1);
+            }}
             showShopFilter={showShopFilter && !lockedShop}
             shops={shops}
             selectedShop={selectedShop}
-            onShopChange={setSelectedShop}
+            onShopChange={(val) => {
+              setSelectedShop(val);
+              setPage(1);
+            }}
             sizes={sizes}
             selectedSize={selectedSize}
-            onSizeChange={setSelectedSize}
+            onSizeChange={(val) => {
+              setSelectedSize(val);
+              setPage(1);
+            }}
             locations={locations}
             selectedLocation={selectedLocation}
-            onLocationChange={setSelectedLocation}
-            highestPrice={highestPrice}
+            onLocationChange={(val) => {
+              setSelectedLocation(val);
+              setPage(1);
+            }}
+            minPrice={minPrice}
             maxPrice={maxPrice}
-            onMaxPriceChange={setMaxPrice}
+            onPriceRangeChange={(min, max) => {
+              setMinPrice(min);
+              setMaxPrice(max);
+              setPage(1);
+            }}
             availableOnly={availableOnly}
-            onAvailableOnlyChange={setAvailableOnly}
+            onAvailableOnlyChange={(val) => {
+              setAvailableOnly(val);
+              setPage(1);
+            }}
             hasActiveFilters={hasActiveFilters}
             onReset={resetFilters}
           />
         </aside>
 
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
             <p aria-live="polite" className="inline-flex items-center gap-2 tabular-nums">
               <span>
-                Showing{" "}
-                <strong className="font-semibold text-ink">{items.length}</strong>{" "}
-                of <strong className="font-semibold text-ink">{total}</strong>{" "}
+                <strong className="font-semibold text-ink">{total}</strong>{" "}
                 matching listing{total === 1 ? "" : "s"}
+                {totalPages > 1 ? ` · Page ${page} of ${totalPages}` : ""}
               </span>
               {isFetching && (
                 <Loader2
@@ -710,9 +758,7 @@ export function CatalogBrowser({
               <p className="font-display text-lg font-semibold text-ink">
                 {t("noMatchesTitle")}
               </p>
-              <p className="mt-1.5 text-sm text-ink-2">
-                {t("noMatchesBody")}
-              </p>
+              <p className="mt-1.5 text-sm text-ink-2">{t("noMatchesBody")}</p>
               <button
                 type="button"
                 onClick={resetFilters}
@@ -723,40 +769,59 @@ export function CatalogBrowser({
               </button>
             </div>
           ) : (
-            <>
-              <div
-                className={`grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4 ${
-                  isFetching ? "opacity-65" : "opacity-100"
-                }`}
-              >
-                {items.map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    item={item}
-                    isSold={Boolean(reportedSoldIds[item.id]) || item.status === "sold"}
-                    showShopLink={showShopFilter && !lockedShop}
-                  />
-                ))}
-              </div>
-
-              {hasMore && (
-                <div className="flex justify-center pt-4">
-                  <button
-                    type="button"
-                    disabled={isLoadingMore}
-                    onClick={() => void handleLoadMore()}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-60 tabular-nums"
-                  >
-                    {isLoadingMore && (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    )}
-                    {isLoadingMore
-                      ? t("loadingMore")
-                      : `${t("loadMore")} (${total - items.length} ${t("remaining")})`}
-                  </button>
+            <div
+              className={`space-y-6 transition-opacity ${
+                isFetching ? "opacity-65" : "opacity-100"
+              }`}
+            >
+              {/* Visual Photo Grid (Products, Real Estate, Events with photos) */}
+              {visualItems.length > 0 && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+                  {visualItems.map((item) => (
+                    <ProductCard
+                      key={item.id}
+                      item={item}
+                      isSold={Boolean(reportedSoldIds[item.id]) || item.status === "sold"}
+                      showShopLink={showShopFilter && !lockedShop}
+                      onQuickZoom={setZoomItem}
+                    />
+                  ))}
                 </div>
               )}
-            </>
+
+              {/* Dedicated Horizontal Job-Board / Text-Post List (zero empty 4:5 boxes!) */}
+              {jobOrTextItems.length > 0 && (
+                <div className="space-y-3">
+                  {visualItems.length > 0 && (
+                    <h3 className="text-xs font-semibold text-ink-2">
+                      {locale === "am"
+                        ? "ስራዎች፣ እድሎች እና ጽሑፍ ማስታወቂያዎች"
+                        : "Jobs, opportunities & text notices"}
+                    </h3>
+                  )}
+                  <div className="grid grid-cols-1 gap-3">
+                    {jobOrTextItems.map((item) => (
+                      <JobListCard
+                        key={item.id}
+                        item={item}
+                        isSold={Boolean(reportedSoldIds[item.id]) || item.status === "sold"}
+                        showShopLink={showShopFilter && !lockedShop}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* P36.1: URL-Synced Numbered Pagination (Prev 1 2 3 4 5 ... Next) */}
+              <PaginationBar
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                pageSize={PAGE_SIZE}
+                isLoading={isFetching}
+                onPageChange={handlePageChange}
+              />
+            </div>
           )}
         </div>
       </div>
@@ -773,7 +838,7 @@ export function CatalogBrowser({
             id="mobile-filters-title"
             className="font-display text-lg font-semibold text-ink"
           >
-            Filters
+            {t("filtersLabel")}
           </h2>
           <button
             type="button"
@@ -791,22 +856,41 @@ export function CatalogBrowser({
             selectedSector={selectedSector}
             modes={modes}
             selectedMode={selectedMode}
-            onModeChange={setSelectedMode}
+            onModeChange={(val) => {
+              setSelectedMode(val);
+              setPage(1);
+            }}
             showShopFilter={showShopFilter && !lockedShop}
             shops={shops}
             selectedShop={selectedShop}
-            onShopChange={setSelectedShop}
+            onShopChange={(val) => {
+              setSelectedShop(val);
+              setPage(1);
+            }}
             sizes={sizes}
             selectedSize={selectedSize}
-            onSizeChange={setSelectedSize}
+            onSizeChange={(val) => {
+              setSelectedSize(val);
+              setPage(1);
+            }}
             locations={locations}
             selectedLocation={selectedLocation}
-            onLocationChange={setSelectedLocation}
-            highestPrice={highestPrice}
+            onLocationChange={(val) => {
+              setSelectedLocation(val);
+              setPage(1);
+            }}
+            minPrice={minPrice}
             maxPrice={maxPrice}
-            onMaxPriceChange={setMaxPrice}
+            onPriceRangeChange={(min, max) => {
+              setMinPrice(min);
+              setMaxPrice(max);
+              setPage(1);
+            }}
             availableOnly={availableOnly}
-            onAvailableOnlyChange={setAvailableOnly}
+            onAvailableOnlyChange={(val) => {
+              setAvailableOnly(val);
+              setPage(1);
+            }}
             hasActiveFilters={hasActiveFilters}
             onReset={resetFilters}
           />
@@ -823,7 +907,15 @@ export function CatalogBrowser({
         </div>
       </Dialog>
 
-      {/* Product Detail Sheet */}
+      {/* Quick Image Zoom Lightbox from Grid Card */}
+      <ImageLightbox
+        open={zoomItem !== null}
+        images={zoomItem?.images ?? []}
+        title={zoomItem?.title ?? ""}
+        onClose={() => setZoomItem(null)}
+      />
+
+      {/* Legacy ?p=<id> Deep-Link Product Detail Sheet */}
       <ProductDetailSheet
         item={activeItem}
         isSold={

@@ -41,6 +41,7 @@ export async function GET(request: Request) {
         searchParams.get("available") === "1" ||
         searchParams.get("availableOnly") === "true",
       sort,
+      page: parseOptionalNumber(searchParams.get("page")),
       cursor: parseOptionalNumber(searchParams.get("cursor")),
       limit: parseOptionalNumber(searchParams.get("limit")),
     });

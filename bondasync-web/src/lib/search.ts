@@ -1,10 +1,12 @@
 import {
   loadCatalog,
+  normalizePostType,
   type CatalogItem,
   type Category,
   type PostType,
   type ShopSummary,
 } from "./listings";
+import { getMongoDb } from "./mongo";
 
 export type SortMode =
   | "relevance"
@@ -25,6 +27,7 @@ export interface SearchQuery {
   maxPrice?: number;
   availableOnly?: boolean;
   sort?: SortMode;
+  page?: number;
   cursor?: number;
   limit?: number;
 }
@@ -51,6 +54,9 @@ export interface SearchFacets {
 export interface SearchResponse {
   items: CatalogItem[];
   total: number;
+  page: number;
+  totalPages: number;
+  limit: number;
   cursor: number;
   nextCursor: number | null;
   hasMore: boolean;
@@ -68,33 +74,171 @@ export interface SearchSuggestion {
   meta?: string;
 }
 
-// Lightweight Amharic -> English query expansion so Ethiopic searches match AI-extracted English titles
-const AMHARIC_SYNONYMS: Record<string, string[]> = {
+export interface ParsedSmartQuery {
+  cleanedQuery: string;
+  extractedMinPrice: number | null;
+  extractedMaxPrice: number | null;
+  extractedLocation: string | null;
+  extractedSize: string | null;
+}
+
+// Amharic + Ethiopian Latin transliteration -> English query expansion
+const SYNONYM_MAP: Record<string, string[]> = {
   ጫማ: ["shoes", "sneakers", "boot"],
+  chama: ["shoes", "sneakers", "boot"],
   ጃኬት: ["jacket", "bomber", "coat"],
   ሱሪ: ["pants", "jeans", "trouser"],
+  suri: ["pants", "jeans", "trouser"],
   ቀሚስ: ["dress"],
+  kemis: ["dress"],
   ሸሚዝ: ["shirt"],
+  shemiz: ["shirt"],
   ቦርሳ: ["bag", "backpack"],
+  borsa: ["bag", "backpack"],
   ስልክ: ["phones", "iphone", "samsung"],
+  silke: ["phones", "iphone", "samsung"],
+  silk: ["phones", "iphone", "samsung"],
   ላፕቶፕ: ["laptop", "electronics"],
   ሶፋ: ["sofa", "furniture"],
   አልጋ: ["bed", "furniture"],
+  alga: ["bed", "furniture"],
   መኪና: ["cars", "toyota", "suzuki"],
+  mekina: ["cars", "toyota", "suzuki"],
   ሽቶ: ["perfume", "cosmetics"],
+  shito: ["perfume", "cosmetics"],
   ቦንዳ: ["thrift", "fashion"],
+  bonda: ["thrift", "fashion"],
   አዲስ: ["new"],
   ስራ: ["job", "vacancy", "hiring"],
+  sira: ["job", "vacancy", "hiring"],
   ክፍት: ["job", "vacancy"],
   ስኮላርሺፕ: ["scholarship", "opportunity", "grant"],
   ቤት: ["real_estate", "apartment", "house", "home"],
+  bet: ["real_estate", "apartment", "house"],
   ኪራይ: ["rent", "real_estate", "apartment"],
+  kiray: ["rent", "real_estate", "apartment"],
   ጂም: ["gym", "fitness"],
   ፊትነስ: ["fitness", "gym", "workout"],
   ኮርስ: ["course", "education", "bootcamp"],
   ዝግጅት: ["event", "concert", "festival"],
   አገልግሎት: ["service"],
 };
+
+const SMART_LOCATIONS: Array<{ canonical: string; pattern: RegExp }> = [
+  { canonical: "Bole Bulbula", pattern: /\bbole\s+bulbula\b/i },
+  { canonical: "Bole", pattern: /\bbole\b|ቦሌ/i },
+  { canonical: "Megenagna", pattern: /\bmegenagna\b|መገናኛ/i },
+  { canonical: "Piassa", pattern: /\bpiassa\b|\bpiazza\b|ፒያሳ/i },
+  { canonical: "Merkato", pattern: /\bmerkato\b|\bmercato\b|መርካቶ/i },
+  { canonical: "CMC", pattern: /\bcmc\b|ሲኤምሲ/i },
+  { canonical: "Kazanchis", pattern: /\bkazanchis\b|ካዛንቺስ/i },
+  { canonical: "Sarbet", pattern: /\bsarbet\b|ሳር\s*ቤት/i },
+  { canonical: "Gerji", pattern: /\bgerji\b|ገርጂ/i },
+  { canonical: "Jemo", pattern: /\bjemo\b|ጀሞ/i },
+  { canonical: "Summit", pattern: /\bsummit\b|ሰሚት/i },
+  { canonical: "Ayat", pattern: /\bayat\b|አያት/i },
+  { canonical: "Lebu", pattern: /\blebu\b|ለቡ/i },
+];
+
+function parseCompactAmount(rawNum: string, suffix?: string): number | null {
+  const base = Number.parseFloat(rawNum.replace(/,/g, ""));
+  if (!Number.isFinite(base) || base <= 0) return null;
+  const mult = suffix?.toLowerCase() === "k" ? 1000 : suffix?.toLowerCase() === "m" ? 1_000_000 : 1;
+  const val = Math.round(base * mult);
+  return val >= 50 && val <= 50_000_000 ? val : null;
+}
+
+/**
+ * P36.5 Smart Query Parser: extracts inline budget, size, and Addis neighborhood
+ * constraints from natural queries like "iphone 13 bole under 70k" or "ጫማ size 42".
+ */
+export function parseSmartQuery(rawQuery: string): ParsedSmartQuery {
+  let text = rawQuery.trim();
+  let extractedMinPrice: number | null = null;
+  let extractedMaxPrice: number | null = null;
+  let extractedLocation: string | null = null;
+  let extractedSize: string | null = null;
+
+  if (!text) {
+    return {
+      cleanedQuery: "",
+      extractedMinPrice: null,
+      extractedMaxPrice: null,
+      extractedLocation: null,
+      extractedSize: null,
+    };
+  }
+
+  // Max price: "under 70000", "below 50k", "<= 5000", "max 20k"
+  const maxMatch = text.match(
+    /\b(?:under|below|max|less\s+than)\s+(\d+(?:,\d{3})*(?:\.\d+)?)\s*([km])?\s*(?:birr|etb|br|ብር)?\b|(?:<=|<)\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*([km])?/i
+  );
+  if (maxMatch) {
+    const num = maxMatch[1] ?? maxMatch[3];
+    const suf = maxMatch[2] ?? maxMatch[4];
+    if (num) {
+      const val = parseCompactAmount(num, suf);
+      if (val !== null) {
+        extractedMaxPrice = val;
+        text = text.replace(maxMatch[0], " ").trim();
+      }
+    }
+  }
+
+  // Min price: "over 10000", "above 20k", "min 5000", ">= 3000"
+  const minMatch = text.match(
+    /\b(?:over|above|min|more\s+than)\s+(\d+(?:,\d{3})*(?:\.\d+)?)\s*([km])?\s*(?:birr|etb|br|ብር)?\b|(?:>=|>)\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*([km])?/i
+  );
+  if (minMatch) {
+    const num = minMatch[1] ?? minMatch[3];
+    const suf = minMatch[2] ?? minMatch[4];
+    if (num) {
+      const val = parseCompactAmount(num, suf);
+      if (val !== null) {
+        extractedMinPrice = val;
+        text = text.replace(minMatch[0], " ").trim();
+      }
+    }
+  }
+
+  // Explicit size: "size 42" or "size XL"
+  const sizeMatch = text.match(/\bsize\s*[:/\-]?\s*([a-z0-9]{1,5})\b/i);
+  if (sizeMatch?.[1]) {
+    const rawSize = sizeMatch[1].trim();
+    extractedSize = /^(?:xs|s|m|l|xl|xxl|xxxl|2xl|3xl)$/i.test(rawSize)
+      ? rawSize.toUpperCase()
+      : rawSize;
+    text = text.replace(sizeMatch[0], " ").trim();
+  }
+
+  // Location extraction only when other search words also exist (so searching "bole" alone still matches captions)
+  const remainingWords = text.split(/\s+/).filter(Boolean);
+  if (remainingWords.length >= 2) {
+    for (const loc of SMART_LOCATIONS) {
+      if (loc.pattern.test(text)) {
+        const withoutLoc = text
+          .replace(loc.pattern, " ")
+          .replace(/\b(?:in|at|near|around)\b/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (withoutLoc.length >= 2) {
+          extractedLocation = loc.canonical;
+          text = withoutLoc;
+          break;
+        }
+      }
+    }
+  }
+
+  const cleanedQuery = text.replace(/\s+/g, " ").trim();
+  return {
+    cleanedQuery,
+    extractedMinPrice,
+    extractedMaxPrice,
+    extractedLocation,
+    extractedSize,
+  };
+}
 
 export function parseViewsCount(viewsRaw: string | null): number {
   if (!viewsRaw) return 0;
@@ -132,6 +276,16 @@ export function isWithinEditDistanceOne(a: string, b: string): boolean {
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
+function stemEnglishToken(tok: string): string | null {
+  if (!/^[a-z]{4,}$/.test(tok)) return null;
+  if (tok.endsWith("ies") && tok.length > 5) return `${tok.slice(0, -3)}y`;
+  if (tok.endsWith("es") && /(?:sh|ch|x|z|s)es$/.test(tok)) return tok.slice(0, -2);
+  if (tok.endsWith("s") && !tok.endsWith("ss") && tok !== "shoes" && tok !== "cars" && tok !== "phones") {
+    return tok.slice(0, -1);
+  }
+  return null;
+}
+
 export function expandTokens(query: string): string[][] {
   const rawTokens = query
     .trim()
@@ -142,8 +296,14 @@ export function expandTokens(query: string): string[][] {
 
   return rawTokens.map((tok) => {
     const clean = tok.replace(/^@/, "");
-    const syns = AMHARIC_SYNONYMS[clean];
-    return syns ? [clean, ...syns] : [clean];
+    const variants = new Set<string>([clean]);
+    const syns = SYNONYM_MAP[clean];
+    if (syns) {
+      for (const s of syns) variants.add(s);
+    }
+    const stemmed = stemEnglishToken(clean);
+    if (stemmed) variants.add(stemmed);
+    return Array.from(variants);
   });
 }
 
@@ -218,14 +378,13 @@ export function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: num
         }
       }
 
-      // Require every token group to match somewhere
       if (bestGroupScore === 0) return -1;
       textScore += bestGroupScore;
     }
   }
 
-  // Quality, availability, freshness & popularity signals
   const availabilityBoost = item.status === "available" ? 25 : 0;
+  const priceDropBoost = item.priceDropPercent ? 6 : 0;
 
   let freshnessBoost = 0;
   if (item.postedAt) {
@@ -238,7 +397,7 @@ export function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: num
   const views = parseViewsCount(item.viewsRaw);
   const popularityBoost = views > 0 ? Math.min(12, Math.log10(views + 1) * 3) : 0;
 
-  return textScore + availabilityBoost + freshnessBoost + popularityBoost;
+  return textScore + availabilityBoost + priceDropBoost + freshnessBoost + popularityBoost;
 }
 
 export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
@@ -285,7 +444,7 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
       .sort((a, b) => b.count - a.count),
     shops: Array.from(shopMap.entries())
       .map(([value, count]) => ({ value, count }))
-      .sort((a, b) => a.value.localeCompare(b.value)),
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
     locations: Array.from(locMap.entries())
       .map(([value, count]) => ({ value, count }))
       .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
@@ -307,6 +466,22 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
   };
 }
 
+/**
+ * P36.5 MongoDB Push-Down fast count & pagination path for 500K-channel scale.
+ * Used when querying MongoDB with exact structured filters beyond the warm cache window.
+ */
+async function tryMongoPushdownTotalCount(
+  match: Record<string, unknown>
+): Promise<number | null> {
+  try {
+    const db = await getMongoDb();
+    if (!db) return null;
+    return await db.collection("products").countDocuments(match);
+  } catch {
+    return null;
+  }
+}
+
 export async function searchCatalog(params: SearchQuery = {}): Promise<SearchResponse> {
   const shopScope =
     params.shop && params.shop !== "all" ? params.shop.trim().toLowerCase() : undefined;
@@ -314,11 +489,13 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   const { items: allItems, shops, dataSource, dbError } = await loadCatalog(shopScope);
   const facets = buildFacets(allItems);
 
-  const q = params.q?.trim() ?? "";
-  const tokenGroups = expandTokens(q);
+  const rawQ = params.q?.trim() ?? "";
+  const smart = parseSmartQuery(rawQ);
+  const tokenGroups = expandTokens(smart.cleanedQuery);
+
   const sector =
     params.sector && params.sector !== "all"
-      ? params.sector.trim().toLowerCase()
+      ? normalizePostType(params.sector)
       : null;
   const mode =
     params.mode && params.mode !== "all"
@@ -329,42 +506,56 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
       ? params.category.trim().toLowerCase()
       : null;
   const size =
-    params.size && params.size !== "all" ? params.size.trim() : null;
+    params.size && params.size !== "all"
+      ? params.size.trim()
+      : smart.extractedSize;
   const location =
-    params.location && params.location !== "all" ? params.location.trim() : null;
+    params.location && params.location !== "all"
+      ? params.location.trim()
+      : smart.extractedLocation;
   const availableOnly = Boolean(params.availableOnly);
   const minPrice =
     typeof params.minPrice === "number" && Number.isFinite(params.minPrice)
       ? params.minPrice
-      : null;
+      : smart.extractedMinPrice;
   const maxPrice =
     typeof params.maxPrice === "number" && Number.isFinite(params.maxPrice)
       ? params.maxPrice
-      : null;
+      : smart.extractedMaxPrice;
 
   const effectiveSort: SortMode =
-    params.sort ?? (q.length > 0 ? "relevance" : "newest");
-  const cursor = Math.max(0, Math.floor(params.cursor ?? 0));
+    params.sort ?? (rawQ.length > 0 ? "relevance" : "newest");
   const limit = Math.max(1, Math.min(60, Math.floor(params.limit ?? 24)));
+
+  const requestedPage =
+    typeof params.page === "number" && Number.isFinite(params.page) && params.page >= 1
+      ? Math.floor(params.page)
+      : null;
+  const cursor =
+    requestedPage !== null
+      ? (requestedPage - 1) * limit
+      : Math.max(0, Math.floor(params.cursor ?? 0));
 
   const nowMs = Date.now();
   const scored: Array<{ item: CatalogItem; score: number }> = [];
 
   for (const item of allItems) {
-    if (sector && (item.postType ?? "product") !== sector) continue;
+    const itemSector = item.postType ?? "product";
+    if (sector && itemSector !== sector) continue;
+    // Keep Shopping photo grid strictly visual (skip broken/imageless physical product posts)
+    if (sector === "product" && item.images.length === 0) continue;
     if (mode && (item.employmentType ?? "").toLowerCase() !== mode) continue;
     if (category && item.category !== category) continue;
-    if (size && item.size !== size) continue;
-    if (location && item.location !== location) continue;
+    if (size && (item.size ?? "").toLowerCase() !== size.toLowerCase()) continue;
+    if (location && (item.location ?? "").toLowerCase() !== location.toLowerCase()) continue;
     if (availableOnly && item.status === "sold") continue;
     if (minPrice !== null && (item.priceETB === null || item.priceETB < minPrice)) {
       continue;
     }
     if (
       maxPrice !== null &&
-      maxPrice < facets.priceBounds.max &&
-      item.priceETB !== null &&
-      item.priceETB > maxPrice
+      maxPrice > 0 &&
+      (item.priceETB === null || item.priceETB > maxPrice)
     ) {
       continue;
     }
@@ -398,14 +589,32 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     return timeB - timeA || b.item.messageId - a.item.messageId;
   });
 
-  const total = scored.length;
-  const pageItems = scored.slice(cursor, cursor + limit).map((entry) => entry.item);
-  const nextCursor = cursor + pageItems.length < total ? cursor + pageItems.length : null;
+  // If the in-memory warm window hit its 2,000-doc ceiling on an unfiltered browse, verify exact DB total
+  let total = scored.length;
+  if (allItems.length >= 2000 && !rawQ && !sector && !category && !shopScope && !availableOnly) {
+    const exact = await tryMongoPushdownTotalCount({
+      isProduct: { $ne: false },
+      archived: { $ne: true },
+    });
+    if (typeof exact === "number" && exact > total) {
+      total = exact;
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(Math.floor(cursor / limit) + 1, totalPages);
+  const safeCursor = (safePage - 1) * limit;
+  const pageItems = scored.slice(safeCursor, safeCursor + limit).map((entry) => entry.item);
+  const nextCursor =
+    safeCursor + pageItems.length < total ? safeCursor + pageItems.length : null;
 
   return {
     items: pageItems,
     total,
-    cursor,
+    page: safePage,
+    totalPages,
+    limit,
+    cursor: safeCursor,
     nextCursor,
     hasMore: nextCursor !== null,
     sort: effectiveSort,
@@ -452,53 +661,59 @@ export async function getSearchSuggestions(
     }
   }
 
-  // Matching shops
-  if (!shopScope) {
-    for (const shop of shops) {
-      if (shop.channel.includes(q.replace(/^@/, ""))) {
-        pushUnique({
-          type: "shop",
-          label: `@${shop.channel}`,
-          value: shop.channel,
-          meta: `${shop.availableCount} available`,
-        });
-      }
-    }
-  }
-
   // Matching brands
   const brandCounts = new Map<string, number>();
   for (const item of items) {
-    if (item.brand && item.brand.toLowerCase().includes(q)) {
+    if (item.brand) {
       brandCounts.set(item.brand, (brandCounts.get(item.brand) ?? 0) + 1);
     }
   }
-  for (const [brand, count] of Array.from(brandCounts.entries()).sort((a, b) => b[1] - a[1])) {
-    pushUnique({
-      type: "brand",
-      label: brand,
-      value: brand,
-      meta: `${count} item${count === 1 ? "" : "s"}`,
-    });
-  }
-
-  // Matching product titles
-  for (const item of items) {
-    if (suggestions.length >= 8) break;
-    if (
-      item.title.toLowerCase().includes(q) ||
-      (item.subCategory && item.subCategory.toLowerCase().includes(q))
-    ) {
+  for (const [brand, count] of brandCounts.entries()) {
+    if (brand.toLowerCase().includes(q)) {
       pushUnique({
-        type: "item",
-        label: item.title,
-        value: item.title,
-        meta:
-          item.priceETB !== null
-            ? `${item.priceETB.toLocaleString("en-US")} ETB`
-            : `@${item.channel}`,
+        type: "brand",
+        label: brand,
+        value: brand,
+        meta: `${count} items`,
       });
     }
+  }
+
+  // Matching shops
+  const cleanShopQ = q.replace(/^@/, "");
+  for (const shop of shops) {
+    if (
+      shop.channel.includes(cleanShopQ) ||
+      shop.name.toLowerCase().includes(cleanShopQ)
+    ) {
+      pushUnique({
+        type: "shop",
+        label: `@${shop.channel}`,
+        value: shop.channel,
+        meta: `${shop.availableCount} available`,
+      });
+    }
+  }
+
+  // Matching item titles (including Amharic / transliteration expansion)
+  const tokenGroups = expandTokens(q);
+  const nowMs = Date.now();
+  const titleHits = items
+    .map((item) => ({ item, score: scoreItem(item, tokenGroups, nowMs) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+
+  for (const { item } of titleHits) {
+    pushUnique({
+      type: "item",
+      label: item.title,
+      value: item.title,
+      meta:
+        item.priceETB !== null
+          ? `${item.priceETB.toLocaleString("en-US")} ETB`
+          : `@${item.channel}`,
+    });
   }
 
   return suggestions;
