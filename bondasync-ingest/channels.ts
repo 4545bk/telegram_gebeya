@@ -1,6 +1,30 @@
-// Verified public Ethiopian Telegram commerce channels (45 active handles across all verticals).
+// Verified public Ethiopian Telegram channels (59 active handles across ALL sectors).
 // Accepted formats: "handle", "@handle", "https://t.me/handle", "https://t.me/s/handle"
 export const DEFAULT_CHANNELS: string[] = [
+  // Jobs & Vacancies
+  "freelance_ethio",
+  "hahujobs",
+  "effoyjobs",
+  "elelanjobs",
+  "ethiojob1",
+
+  // Scholarships & Opportunities
+  "ethioscholarships",
+
+  // Real Estate & Rentals
+  "ethiopian_real_estate",
+  "addishome",
+  "addisproperty",
+
+  // Fitness & Health
+  "fitethiopia",
+  "ethiopiafitness",
+
+  // Events, Tech & Education
+  "linkupaddis",
+  "gdgaddis",
+  "eventsethiopia",
+
   // Phones & Electronics
   "gojogebeya",
   "electronicsworld12",

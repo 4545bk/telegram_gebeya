@@ -2,6 +2,7 @@ import { MongoClient, type Collection, type Db, type ObjectId } from "mongodb";
 import type { Category, Condition, ListingStatus, PostType } from "./normalize";
 
 export type ShopHealthStatus = "healthy" | "degraded" | "cooldown";
+export type SyncTier = "hot" | "warm" | "cold";
 
 export interface ShopDocument {
   _id?: ObjectId;
@@ -12,6 +13,8 @@ export interface ShopDocument {
   phone: string | null;
   location: string | null;
   syncMode: "preview" | "bot";
+  syncTier?: SyncTier;
+  lastPostAt?: Date | null;
   lastMessageId: number | null;
   claimed: boolean;
   isActive: boolean;
@@ -118,6 +121,7 @@ export async function initMongoStore(): Promise<MongoStore | null> {
     shops.createIndex({ slug: 1 }, { unique: true }),
     shops.createIndex({ telegramHandle: 1 }, { unique: true }),
     shops.createIndex({ isActive: 1, backoffUntil: 1 }),
+    shops.createIndex({ isActive: 1, syncTier: 1 }),
     products.createIndex({ channel: 1, messageId: 1 }, { unique: true }),
     products.createIndex({ shopId: 1, postedAt: -1 }),
     products.createIndex({ status: 1, postedAt: -1 }),
@@ -165,6 +169,8 @@ export async function upsertShop(
     name: string;
     bio: string | null;
     lastMessageId: number | null;
+    syncTier?: SyncTier;
+    lastPostAt?: Date | null;
   }
 ): Promise<ShopDocument & { _id: ObjectId }> {
   const now = new Date();
@@ -182,6 +188,8 @@ export async function upsertShop(
         lastSuccessAt: now,
         backoffUntil: null,
         updatedAt: now,
+        ...(input.syncTier ? { syncTier: input.syncTier } : {}),
+        ...(input.lastPostAt ? { lastPostAt: input.lastPostAt } : {}),
         ...(input.lastMessageId !== null ? { lastMessageId: input.lastMessageId } : {}),
       },
       $setOnInsert: {
@@ -360,9 +368,21 @@ export async function getInactiveShopHandles(store: MongoStore): Promise<Set<str
   return new Set(docs.map((d) => d.telegramHandle.toLowerCase()));
 }
 
-export async function getActiveShopHandles(store: MongoStore): Promise<string[]> {
+export async function getActiveShopHandles(
+  store: MongoStore,
+  tierFilter?: SyncTier | "all"
+): Promise<string[]> {
+  const query: Record<string, unknown> = { isActive: { $ne: false } };
+  if (tierFilter && tierFilter !== "all") {
+    if (tierFilter === "hot") {
+      // Include newly added shops without a syncTier yet so they get synced immediately
+      query.$or = [{ syncTier: "hot" }, { syncTier: { $exists: false } }, { syncTier: null }];
+    } else {
+      query.syncTier = tierFilter;
+    }
+  }
   const docs = await store.shops
-    .find({ isActive: { $ne: false } }, { projection: { telegramHandle: 1 } })
+    .find(query, { projection: { telegramHandle: 1 } })
     .toArray();
   return docs.map((d) => d.telegramHandle.toLowerCase());
 }

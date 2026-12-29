@@ -5,6 +5,10 @@ import { formatETB } from "./categories";
 
 interface FilterPanelProps {
   idPrefix: string;
+  selectedSector?: string;
+  modes?: string[];
+  selectedMode?: string;
+  onModeChange?: (mode: string) => void;
   showShopFilter: boolean;
   shops: string[];
   selectedShop: string;
@@ -26,6 +30,10 @@ interface FilterPanelProps {
 
 export function FilterPanel({
   idPrefix,
+  selectedSector = "all",
+  modes = [],
+  selectedMode = "all",
+  onModeChange,
   showShopFilter,
   shops,
   selectedShop,
@@ -47,6 +55,30 @@ export function FilterPanel({
   const step = highestPrice > 20000 ? 500 : 50;
   const minPrice = Math.min(200, highestPrice);
 
+  const availabilityLabel =
+    selectedSector === "job" || selectedSector === "opportunity"
+      ? "Open / active only"
+      : "Available only";
+
+  const priceLegend =
+    selectedSector === "job"
+      ? "Max salary"
+      : selectedSector === "real_estate"
+        ? "Max rent / price"
+        : selectedSector === "event"
+          ? "Max ticket / fee"
+          : "Max price";
+
+  const sizeLegend =
+    selectedSector === "real_estate" ? "Bedrooms / spec" : "Size / spec";
+
+  const shopLegend =
+    selectedSector === "job" ||
+    selectedSector === "opportunity" ||
+    selectedSector === "event"
+      ? "Channel"
+      : "Shop";
+
   const chipClass = (active: boolean) =>
     `inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition-colors lg:min-h-9 ${
       active
@@ -62,7 +94,7 @@ export function FilterPanel({
           htmlFor={`${idPrefix}-available`}
           className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3.5 text-sm font-medium text-ink transition-colors hover:border-line-strong"
         >
-          <span>Available only</span>
+          <span>{availabilityLabel}</span>
           <input
             id={`${idPrefix}-available`}
             type="checkbox"
@@ -73,16 +105,45 @@ export function FilterPanel({
         </label>
       </fieldset>
 
+      {modes.length > 0 && onModeChange && (
+        <fieldset className="space-y-2">
+          <legend className="text-xs font-semibold text-ink">
+            Type / mode
+          </legend>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              aria-pressed={selectedMode === "all"}
+              onClick={() => onModeChange("all")}
+              className={chipClass(selectedMode === "all")}
+            >
+              All types
+            </button>
+            {modes.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={selectedMode.toLowerCase() === m.toLowerCase()}
+                onClick={() => onModeChange(m)}
+                className={chipClass(selectedMode.toLowerCase() === m.toLowerCase())}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       <fieldset className="space-y-2">
         <legend className="flex w-full items-center justify-between text-xs font-semibold text-ink">
-          <span>Max price</span>
+          <span>{priceLegend}</span>
           <span className="font-semibold text-accent tabular-nums">
-            {maxPrice >= highestPrice ? "Any price" : formatETB(maxPrice)}
+            {maxPrice >= highestPrice ? "Any" : formatETB(maxPrice)}
           </span>
         </legend>
         <div className="rounded-xl border border-line bg-surface-2 px-3.5 py-3">
           <label htmlFor={`${idPrefix}-max-price`} className="sr-only">
-            Maximum price in Ethiopian Birr
+            Maximum amount in Ethiopian Birr
           </label>
           <input
             id={`${idPrefix}-max-price`}
@@ -104,7 +165,10 @@ export function FilterPanel({
       {showShopFilter && shops.length > 1 && (
         <fieldset className="space-y-2">
           <legend className="text-xs font-semibold text-ink">
-            Shop <span className="font-normal text-ink-3 tabular-nums">({shops.length})</span>
+            {shopLegend}{" "}
+            <span className="font-normal text-ink-3 tabular-nums">
+              ({shops.length})
+            </span>
           </legend>
           <div className="flex flex-wrap gap-1.5 lg:max-h-48 lg:overflow-y-auto lg:pr-1">
             <button
@@ -113,7 +177,7 @@ export function FilterPanel({
               onClick={() => onShopChange("all")}
               className={chipClass(selectedShop === "all")}
             >
-              All shops
+              All channels
             </button>
             {shops.map((shop) => (
               <button
@@ -160,7 +224,7 @@ export function FilterPanel({
 
       {sizes.length > 0 && (
         <fieldset className="space-y-2">
-          <legend className="text-xs font-semibold text-ink">Size / spec</legend>
+          <legend className="text-xs font-semibold text-ink">{sizeLegend}</legend>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"

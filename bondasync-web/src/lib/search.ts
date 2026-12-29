@@ -16,6 +16,7 @@ export type SortMode =
 export interface SearchQuery {
   q?: string;
   sector?: string;
+  mode?: string;
   category?: string;
   shop?: string;
   size?: string;
@@ -35,6 +36,7 @@ export interface FacetBucket {
 
 export interface SearchFacets {
   sectors: Array<{ value: PostType; count: number }>;
+  modes: FacetBucket[];
   categories: Array<{ value: Category; count: number }>;
   shops: FacetBucket[];
   locations: FacetBucket[];
@@ -241,6 +243,7 @@ export function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: num
 
 export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
   const sectorMap = new Map<PostType, number>();
+  const modeMap = new Map<string, number>();
   const catMap = new Map<Category, number>();
   const shopMap = new Map<string, number>();
   const locMap = new Map<string, number>();
@@ -251,6 +254,9 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
   for (const item of scopeItems) {
     const sector: PostType = item.postType ?? "product";
     sectorMap.set(sector, (sectorMap.get(sector) ?? 0) + 1);
+    if (item.employmentType) {
+      modeMap.set(item.employmentType, (modeMap.get(item.employmentType) ?? 0) + 1);
+    }
     catMap.set(item.category, (catMap.get(item.category) ?? 0) + 1);
     shopMap.set(item.channel, (shopMap.get(item.channel) ?? 0) + 1);
     if (item.location) {
@@ -269,6 +275,9 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
 
   return {
     sectors: Array.from(sectorMap.entries())
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count),
+    modes: Array.from(modeMap.entries())
       .map(([value, count]) => ({ value, count }))
       .sort((a, b) => b.count - a.count),
     categories: Array.from(catMap.entries())
@@ -311,6 +320,10 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     params.sector && params.sector !== "all"
       ? params.sector.trim().toLowerCase()
       : null;
+  const mode =
+    params.mode && params.mode !== "all"
+      ? params.mode.trim().toLowerCase()
+      : null;
   const category =
     params.category && params.category !== "all"
       ? params.category.trim().toLowerCase()
@@ -339,6 +352,7 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
 
   for (const item of allItems) {
     if (sector && (item.postType ?? "product") !== sector) continue;
+    if (mode && (item.employmentType ?? "").toLowerCase() !== mode) continue;
     if (category && item.category !== category) continue;
     if (size && item.size !== size) continue;
     if (location && item.location !== location) continue;

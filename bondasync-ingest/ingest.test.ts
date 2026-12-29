@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { extractCandidateHandlesFromText } from "./discover";
 import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
 import {
+  classifyChannelTier,
+  computeChannelShard,
   computeContentHash,
   extractBackgroundImageUrl,
   mergeAdjacentAlbums,
@@ -192,5 +194,22 @@ describe("Automated Ethiopian channel discovery", () => {
     expect(handles).not.toContain("myhelper_bot");
     expect(handles).not.toContain("joinchat");
     expect(handles).not.toContain("admin");
+  });
+});
+
+describe("500K-channel tiering & sharding", () => {
+  it("classifies channel syncTier into hot (<=36h), warm (<=10d), and cold (>10d)", () => {
+    const now = Date.parse("2026-12-29T12:00:00.000Z");
+    expect(classifyChannelTier("2026-12-29T06:00:00.000Z", now)).toBe("hot");
+    expect(classifyChannelTier("2026-12-25T12:00:00.000Z", now)).toBe("warm");
+    expect(classifyChannelTier("2026-11-01T12:00:00.000Z", now)).toBe("cold");
+  });
+
+  it("partitions channel handles deterministically across shards 1..N", () => {
+    const s1 = computeChannelShard("hahujobs", 4);
+    const s2 = computeChannelShard("@HaHuJobs", 4);
+    expect(s1).toBe(s2);
+    expect(s1).toBeGreaterThanOrEqual(1);
+    expect(s1).toBeLessThanOrEqual(4);
   });
 });

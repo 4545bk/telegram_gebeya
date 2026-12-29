@@ -19,6 +19,7 @@ import {
   upsertProduct,
   upsertShop,
   type MongoStore,
+  type SyncTier,
 } from "./db";
 import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
 import {
@@ -253,6 +254,31 @@ export function normalizeHandle(raw: string): string {
 
   const handle = cleaned.split(/[/?#]/)[0]?.trim() ?? "";
   return handle.toLowerCase();
+}
+
+export function computeChannelShard(handle: string, totalShards: number): number {
+  if (!Number.isInteger(totalShards) || totalShards <= 1) return 1;
+  // Deterministic 32-bit FNV-1a hash -> 1-based shard index [1..totalShards]
+  let hash = 2166136261;
+  const clean = normalizeHandle(handle);
+  for (let i = 0; i < clean.length; i++) {
+    hash ^= clean.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % totalShards) + 1;
+}
+
+export function classifyChannelTier(
+  newestPostIso: string | null,
+  nowMs = Date.now()
+): SyncTier {
+  if (!newestPostIso) return "warm";
+  const ts = Date.parse(newestPostIso);
+  if (!Number.isFinite(ts)) return "warm";
+  const ageHours = Math.max(0, (nowMs - ts) / (1000 * 60 * 60));
+  if (ageHours <= 36) return "hot";
+  if (ageHours <= 240) return "warm"; // 10 days
+  return "cold";
 }
 
 export function extractBackgroundImageUrl(style: string | undefined): string | null {
@@ -721,7 +747,7 @@ async function processListingImages(
     await s3File.write(webpBuffer, {
       type: "image/webp",
       // Immutable 1-year edge cache for hashed {channel}/{messageId}-{idx}.webp objects
-      ...( { cacheControl: "public, max-age=31536000, immutable" } as Record<string, unknown> ),
+      ...({ cacheControl: "public, max-age=31536000, immutable" } as Record<string, unknown>),
     });
     if (webpStats) {
       webpStats.uploadedCount += 1;
@@ -754,10 +780,10 @@ function parseCliOptions() {
   const channelsArg = args.find((a) => a.startsWith("--channels="));
   const cliChannels = channelsArg
     ? channelsArg
-        .slice("--channels=".length)
-        .split(/[,\s]+/)
-        .map(normalizeHandle)
-        .filter(Boolean)
+      .slice("--channels=".length)
+      .split(/[,\s]+/)
+      .map(normalizeHandle)
+      .filter(Boolean)
     : null;
 
   const backfillArg = args.find((a) => a.startsWith("--backfill="));
@@ -770,12 +796,45 @@ function parseCliOptions() {
     ? Math.max(1, Math.min(4, Number.parseInt(concurrencyArg.slice("--concurrency=".length), 10) || 1))
     : 1;
 
-  return { force, aiOnly, repollSold, cron, cliChannels, backfillPages, concurrency };
+  const tierArg = args.find((a) => a.startsWith("--tier="))?.slice("--tier=".length).toLowerCase();
+  const tier: SyncTier | "all" =
+    tierArg === "hot" || tierArg === "warm" || tierArg === "cold" ? tierArg : "all";
+
+  const shardArg = args.find((a) => a.startsWith("--shard="))?.slice("--shard=".length);
+  let shardIndex: number | null = null;
+  let shardTotal: number | null = null;
+  if (shardArg) {
+    const m = shardArg.match(/^(\d+)\/(\d+)$/);
+    if (m?.[1] && m?.[2]) {
+      const idx = Number.parseInt(m[1], 10);
+      const tot = Number.parseInt(m[2], 10);
+      if (tot >= 2 && idx >= 1 && idx <= tot) {
+        shardIndex = idx;
+        shardTotal = tot;
+      }
+    }
+  }
+
+  return {
+    force,
+    aiOnly,
+    repollSold,
+    cron,
+    cliChannels,
+    backfillPages,
+    concurrency,
+    tier,
+    shardIndex,
+    shardTotal,
+  };
 }
 
 async function resolveTargetChannels(
   mongo: MongoStore | null,
-  cliChannels: string[] | null
+  cliChannels: string[] | null,
+  tier: SyncTier | "all" = "all",
+  shardIndex: number | null = null,
+  shardTotal: number | null = null
 ): Promise<{
   channels: string[];
   inactive: Set<string>;
@@ -783,20 +842,32 @@ async function resolveTargetChannels(
 }> {
   const [inactive, coolingDown] = mongo
     ? await Promise.all([
-        getInactiveShopHandles(mongo),
-        getCoolingDownShopHandles(mongo),
-      ])
+      getInactiveShopHandles(mongo),
+      getCoolingDownShopHandles(mongo),
+    ])
     : [new Set<string>(), new Set<string>()];
 
+  const applyShard = (list: string[]) =>
+    shardIndex !== null && shardTotal !== null
+      ? list.filter((ch) => computeChannelShard(ch, shardTotal) === shardIndex)
+      : list;
+
   if (cliChannels && cliChannels.length > 0) {
-    return { channels: Array.from(new Set(cliChannels)), inactive, coolingDown };
+    return {
+      channels: applyShard(Array.from(new Set(cliChannels))),
+      inactive,
+      coolingDown,
+    };
   }
 
   const base = DEFAULT_CHANNELS.map(normalizeHandle).filter(Boolean);
-  const dbHandles = mongo ? await getActiveShopHandles(mongo) : [];
-  const merged = Array.from(new Set([...base, ...dbHandles]));
+  const dbHandles = mongo ? await getActiveShopHandles(mongo, tier) : [];
+  const merged =
+    tier === "all" || !mongo
+      ? Array.from(new Set([...base, ...dbHandles]))
+      : Array.from(new Set(dbHandles));
 
-  return { channels: merged, inactive, coolingDown };
+  return { channels: applyShard(merged), inactive, coolingDown };
 }
 
 async function runRepollSoldPass(
@@ -955,12 +1026,18 @@ async function runSyncPass(
     cliChannels: string[] | null;
     backfillPages: number;
     concurrency: number;
+    tier: SyncTier | "all";
+    shardIndex: number | null;
+    shardTotal: number | null;
   }
 ): Promise<void> {
   const startedAt = new Date();
   const { channels, inactive, coolingDown } = await resolveTargetChannels(
     mongo,
-    options.cliChannels
+    options.cliChannels,
+    options.tier,
+    options.shardIndex,
+    options.shardTotal
   );
 
   if (channels.length === 0) {
@@ -979,8 +1056,12 @@ async function runSyncPass(
   const r2Status = r2 ? "ON" : "OFF";
   const dbStatus = mongo ? "ON" : "OFF (local JSON)";
 
+  const shardLabel =
+    options.shardIndex && options.shardTotal
+      ? ` | Shard: ${options.shardIndex}/${options.shardTotal}`
+      : "";
   console.log(
-    `Telegram Gebeya Ingest | Mode: ${tierMode} | AI: ${aiStatus} | R2: ${r2Status} | MongoDB: ${dbStatus} | Pages: ${options.backfillPages} | Workers: ${options.concurrency}${options.force ? " | FORCE" : ""}`
+    `Telegram Gebeya Ingest | Mode: ${tierMode} | AI: ${aiStatus} | R2: ${r2Status} | MongoDB: ${dbStatus} | Pages: ${options.backfillPages} | Workers: ${options.concurrency} | Tier: ${options.tier}${shardLabel}${options.force ? " | FORCE" : ""}`
   );
   console.log(`Channels (${channels.length}): ${channels.join(", ")}\n`);
 
@@ -1063,12 +1144,16 @@ async function runSyncPass(
     }
 
     const latestMessageId = scraped.posts[0]?.messageId ?? null;
+    const latestPostedAtIso = scraped.posts[0]?.postedAt ?? null;
+    const syncTier = classifyChannelTier(latestPostedAtIso);
     const shopDoc = mongo
       ? await upsertShop(mongo, {
           channel,
           name: scraped.channelName,
           bio: scraped.channelBio,
           lastMessageId: latestMessageId,
+          syncTier,
+          lastPostAt: latestPostedAtIso ? new Date(latestPostedAtIso) : null,
         })
       : null;
 

@@ -30,6 +30,7 @@ export async function GET(request: Request) {
     const result = await searchCatalog({
       q: searchParams.get("q") ?? undefined,
       sector: searchParams.get("sector") ?? undefined,
+      mode: searchParams.get("mode") ?? undefined,
       category: searchParams.get("category") ?? undefined,
       shop: searchParams.get("shop") ?? undefined,
       size: searchParams.get("size") ?? undefined,

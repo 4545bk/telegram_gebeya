@@ -70,6 +70,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const sp = await searchParams;
   const q = pickStr(sp.q).trim();
   const sector = pickStr(sp.sector).trim().toLowerCase() || "all";
+  const mode = pickStr(sp.mode).trim() || "all";
   const category = pickStr(sp.category).trim().toLowerCase() || "all";
   const shop = pickStr(sp.shop).trim().toLowerCase() || "all";
   const size = pickStr(sp.size).trim() || "all";
@@ -89,6 +90,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const initialSearch = await searchCatalog({
     q: q || undefined,
     sector,
+    mode,
     category,
     shop,
     size,
@@ -121,6 +123,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const initialFilters: InitialFilterState = {
     q,
     sector,
+    mode,
     category,
     shop,
     size,

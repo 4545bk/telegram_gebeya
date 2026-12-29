@@ -17,6 +17,7 @@ import { getSectorLabel, SECTOR_META, SECTOR_ORDER } from "./sectors";
 export interface InitialFilterState {
   q: string;
   sector?: string;
+  mode?: string;
   category: string;
   shop: string;
   size: string;
@@ -48,6 +49,7 @@ export function CatalogBrowser({
 
   const [query, setQuery] = useState(initialFilters.q);
   const [selectedSector, setSelectedSector] = useState(initialFilters.sector ?? "all");
+  const [selectedMode, setSelectedMode] = useState(initialFilters.mode ?? "all");
   const [selectedShop, setSelectedShop] = useState(lockedShop ?? initialFilters.shop);
   const [selectedCategory, setSelectedCategory] = useState(initialFilters.category);
   const [selectedSize, setSelectedSize] = useState(initialFilters.size);
@@ -85,6 +87,7 @@ export function CatalogBrowser({
       const sp = new URLSearchParams();
       if (query.trim()) sp.set("q", query.trim());
       if (selectedSector !== "all") sp.set("sector", selectedSector);
+      if (selectedMode !== "all") sp.set("mode", selectedMode);
       if (selectedCategory !== "all") sp.set("category", selectedCategory);
       const effectiveShop = lockedShop ?? (selectedShop !== "all" ? selectedShop : "");
       if (effectiveShop) sp.set("shop", effectiveShop);
@@ -100,6 +103,7 @@ export function CatalogBrowser({
     [
       query,
       selectedSector,
+      selectedMode,
       selectedCategory,
       lockedShop,
       selectedShop,
@@ -121,6 +125,7 @@ export function CatalogBrowser({
 
     if (query.trim()) next.set("q", query.trim());
     if (selectedSector !== "all") next.set("sector", selectedSector);
+    if (selectedMode !== "all") next.set("mode", selectedMode);
     if (selectedCategory !== "all") next.set("category", selectedCategory);
     if (!lockedShop && selectedShop !== "all") next.set("shop", selectedShop);
     if (selectedSize !== "all") next.set("size", selectedSize);
@@ -135,6 +140,7 @@ export function CatalogBrowser({
   }, [
     query,
     selectedSector,
+    selectedMode,
     selectedCategory,
     lockedShop,
     selectedShop,
@@ -327,6 +333,7 @@ export function CatalogBrowser({
   const resetFilters = () => {
     setQuery("");
     setSelectedSector("all");
+    setSelectedMode("all");
     setSelectedShop(lockedShop ?? "all");
     setSelectedCategory("all");
     setSelectedLocation("all");
@@ -338,11 +345,13 @@ export function CatalogBrowser({
   };
 
   const shops = useMemo(() => facets.shops.map((s) => s.value), [facets.shops]);
+  const modes = useMemo(() => facets.modes.map((m) => m.value), [facets.modes]);
   const sizes = useMemo(() => facets.sizes.map((s) => s.value), [facets.sizes]);
   const locations = useMemo(() => facets.locations.map((l) => l.value), [facets.locations]);
 
   const activeFilterCount =
     (showShopFilter && !lockedShop && selectedShop !== "all" ? 1 : 0) +
+    (selectedMode !== "all" ? 1 : 0) +
     (selectedLocation !== "all" ? 1 : 0) +
     (selectedSize !== "all" ? 1 : 0) +
     (availableOnly ? 1 : 0) +
@@ -634,6 +643,10 @@ export function CatalogBrowser({
         >
           <FilterPanel
             idPrefix="sidebar"
+            selectedSector={selectedSector}
+            modes={modes}
+            selectedMode={selectedMode}
+            onModeChange={setSelectedMode}
             showShopFilter={showShopFilter && !lockedShop}
             shops={shops}
             selectedShop={selectedShop}
@@ -775,6 +788,10 @@ export function CatalogBrowser({
         <div className="flex-1 overflow-y-auto overscroll-contain p-4">
           <FilterPanel
             idPrefix="sheet"
+            selectedSector={selectedSector}
+            modes={modes}
+            selectedMode={selectedMode}
+            onModeChange={setSelectedMode}
             showShopFilter={showShopFilter && !lockedShop}
             shops={shops}
             selectedShop={selectedShop}
