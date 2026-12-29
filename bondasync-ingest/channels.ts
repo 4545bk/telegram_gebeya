@@ -1,6 +1,7 @@
-// Verified public Addis Ababa Bonda / thrift / fashion Telegram channels.
+// Verified public Ethiopian Telegram commerce channels (35 active handles).
 // Accepted formats: "handle", "@handle", "https://t.me/handle", "https://t.me/s/handle"
 export const DEFAULT_CHANNELS: string[] = [
+  // Initial verified Addis Ababa shops
   "nadibondaclothe",
   "mamithrift",
   "binabonda",
@@ -13,4 +14,29 @@ export const DEFAULT_CHANNELS: string[] = [
   "adeybonda",
   "nanibonda",
   "metibrand",
+
+  // Newly verified public channels
+  "dayemond13",
+  "classicbonda27",
+  "iconicrental",
+  "bonda12121",
+  "trendybonda22",
+  "thriftcartel_bonda",
+  "revobonda1",
+  "ultrabonda",
+  "nahombonda1",
+  "legitlistt",
+  "albashbonda",
+  "officialafromarket2",
+  "httoys",
+  "classycbonda",
+  "universalbonda",
+  "dream_bonda43",
+  "vintedgethrift",
+  "addis_thrifty",
+  "brandabd1",
+  "freshthrft6et",
+  "bonda2112",
+  "closetglow7",
+  "bamisbonda",
 ];
