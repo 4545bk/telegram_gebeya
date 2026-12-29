@@ -2,28 +2,37 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ExternalLink, Eye, ImageOff, Images, MapPin } from "lucide-react";
+import { Bookmark, ExternalLink, Eye, ImageOff, Images, MapPin } from "lucide-react";
+import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
 import { openExternal } from "@/lib/telegram";
-import { CATEGORY_META, formatConditionLabel, formatETB, formatPostDate } from "./categories";
+import { formatConditionLabel, formatETB, formatPostDate } from "./categories";
+import { useLanguage } from "./LanguageProvider";
+import { useWatchlist } from "./WatchlistProvider";
 
 interface ProductCardProps {
   item: CatalogItem;
   isSold: boolean;
   showShopLink: boolean;
-  onSelect: (item: CatalogItem) => void;
 }
 
 export function ProductCard({
   item,
   isSold,
   showShopLink,
-  onSelect,
 }: ProductCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const { locale, t } = useLanguage();
+  const { isSaved, toggleSave } = useWatchlist();
+
   const cover = item.images[0];
   const conditionLabel = formatConditionLabel(item.condition);
-  const categoryLabel = item.subCategory ?? CATEGORY_META[item.category].label;
+  const categoryLabel =
+    locale === "am"
+      ? getCategoryLabel(item.category, "am")
+      : (item.subCategory ?? getCategoryLabel(item.category, "en"));
+  const detailHref = `/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
+  const saved = isSaved(item.id);
 
   const handleTelegramClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
@@ -32,10 +41,9 @@ export function ProductCard({
 
   return (
     <article className="group flex flex-row gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-2.5 transition-shadow motion-safe:hover:shadow-card sm:flex-col sm:gap-0 sm:p-0">
-      <button
-        type="button"
-        onClick={() => onSelect(item)}
-        aria-label={`View details for ${item.title}`}
+      <Link
+        href={detailHref}
+        aria-label={`${t("viewDetails")}: ${item.title}`}
         className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl bg-surface-2 text-left sm:aspect-[4/5] sm:h-auto sm:w-full sm:rounded-none"
       >
         {cover && !imgFailed ? (
@@ -62,7 +70,7 @@ export function ProductCard({
         <div className="absolute left-1.5 top-1.5 sm:left-2.5 sm:top-2.5">
           {isSold ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-[10px] font-semibold text-danger sm:px-2.5 sm:text-[11px]">
-              <span className="hidden sm:inline">Sold · </span>
+              {locale === "en" && <span className="hidden sm:inline">Sold · </span>}
               <span lang="am">ተሽጧል</span>
             </span>
           ) : (
@@ -71,7 +79,7 @@ export function ProductCard({
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-accent"
               />
-              Available
+              {t("available")}
             </span>
           )}
         </div>
@@ -82,7 +90,7 @@ export function ProductCard({
             <span className="tabular-nums">{item.images.length}</span>
           </span>
         )}
-      </button>
+      </Link>
 
       <div className="flex min-w-0 flex-1 flex-col sm:p-3.5">
         <div className="flex items-baseline justify-between gap-2">
@@ -96,13 +104,12 @@ export function ProductCard({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => onSelect(item)}
+        <Link
+          href={detailHref}
           className="mt-1 line-clamp-2 text-left text-sm font-medium leading-snug text-ink transition-colors hover:text-accent"
         >
           {item.title}
-        </button>
+        </Link>
 
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
           {conditionLabel && (
@@ -160,20 +167,39 @@ export function ProductCard({
             </span>
           </div>
 
-          <div className="mt-2 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onSelect(item)}
+          <div className="mt-2 flex items-center gap-1.5">
+            <Link
+              href={detailHref}
               className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-canvas"
             >
-              View details
+              {t("viewDetails")}
+            </Link>
+            <button
+              type="button"
+              aria-pressed={saved}
+              aria-label={
+                saved
+                  ? `${t("savedItem")}: ${item.title}`
+                  : `${t("saveItem")}: ${item.title}`
+              }
+              onClick={() => toggleSave(item)}
+              className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                saved
+                  ? "border-accent/40 bg-accent-soft text-accent"
+                  : "border-line bg-surface-2 text-ink-2 hover:border-line-strong hover:text-ink"
+              }`}
+            >
+              <Bookmark
+                className={`h-4 w-4 ${saved ? "fill-accent" : ""}`}
+                aria-hidden="true"
+              />
             </button>
             <a
               href={item.postUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleTelegramClick}
-              aria-label={`Open ${item.title} on Telegram`}
+              aria-label={`${t("openOnTelegram")}: ${item.title}`}
               className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink transition-colors hover:bg-accent-hover"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />

@@ -1,9 +1,9 @@
-import Link from "next/link";
-import { ArrowUpRight, Store } from "lucide-react";
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
+import { HomeShowcase } from "@/components/HomeShowcase";
 import { RetryButton } from "@/components/RetryButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import type { CatalogItem } from "@/lib/listings";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +18,48 @@ const VALID_SORTS = new Set<SortMode>([
 
 function pickStr(val: string | string[] | undefined): string {
   return Array.isArray(val) ? (val[0] ?? "") : (val ?? "");
+}
+
+function selectFreshDrops(items: CatalogItem[], maxCount = 10): CatalogItem[] {
+  const availableWithPhoto = items.filter(
+    (item) => item.status === "available" && item.images.length > 0
+  );
+  const picked: CatalogItem[] = [];
+  const pickedIds = new Set<string>();
+  const seenCategories = new Set<string>();
+  const seenShops = new Set<string>();
+
+  // Pass 1: diversify across categories first so Fresh Drops showcases all verticals
+  for (const item of availableWithPhoto) {
+    if (picked.length >= maxCount) break;
+    if (!seenCategories.has(item.category)) {
+      seenCategories.add(item.category);
+      seenShops.add(item.channel);
+      pickedIds.add(item.id);
+      picked.push(item);
+    }
+  }
+
+  // Pass 2: diversify across shops
+  for (const item of availableWithPhoto) {
+    if (picked.length >= maxCount) break;
+    if (!pickedIds.has(item.id) && !seenShops.has(item.channel)) {
+      seenShops.add(item.channel);
+      pickedIds.add(item.id);
+      picked.push(item);
+    }
+  }
+
+  // Pass 3: fill remaining slots with freshest items
+  for (const item of availableWithPhoto) {
+    if (picked.length >= maxCount) break;
+    if (!pickedIds.has(item.id)) {
+      pickedIds.add(item.id);
+      picked.push(item);
+    }
+  }
+
+  return picked;
 }
 
 interface HomePageProps {
@@ -61,6 +103,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
   const categoryCount = facets.categories.length;
 
+  const isLandingView = !q && category === "all" && shop === "all";
+  const freshDrops = isLandingView ? selectFreshDrops(initialSearch.items, 10) : [];
+
   const initialFilters: InitialFilterState = {
     q,
     category,
@@ -85,118 +130,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         id="main-content"
         className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10"
       >
-        {/* Editorial Hero */}
-        <section className="mb-8 border-b border-line pb-7 sm:mb-10 sm:pb-8">
-          <p className="text-xs font-semibold text-accent">
-            Ethiopia&apos;s Telegram marketplace
-          </p>
-          <h1 className="mt-2 max-w-3xl text-balance font-display text-3xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">
-            Every Telegram shop in Ethiopia, one search.
-          </h1>
-          <p lang="am" className="mt-2.5 text-base font-medium text-ink-2 sm:text-lg">
-            የኢትዮጵያ ቴሌግራም ሱቆች በአንድ ፍለጋ
-          </p>
-          <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-ink-2 sm:text-base">
-            Phones, electronics, fashion, shoes, furniture, beauty, and cars synced
-            automatically from public channels with clean prices, sizes, and live
-            availability.
-          </p>
-
-          <dl className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-5 text-sm">
-            <div>
-              <dt className="text-xs text-ink-3">Shops</dt>
-              <dd className="mt-0.5 font-display text-xl font-semibold text-ink tabular-nums">
-                {shops.length}
-              </dd>
-            </div>
-            <div aria-hidden="true" className="h-8 w-px bg-line" />
-            <div>
-              <dt className="text-xs text-ink-3">Live listings</dt>
-              <dd className="mt-0.5 font-display text-xl font-semibold text-ink tabular-nums">
-                {facets.totalCatalogCount}
-              </dd>
-            </div>
-            <div aria-hidden="true" className="h-8 w-px bg-line" />
-            <div>
-              <dt className="text-xs text-ink-3">Categories</dt>
-              <dd className="mt-0.5 font-display text-xl font-semibold text-ink tabular-nums">
-                {categoryCount}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        {/* Horizontal Storefront Rail */}
-        {shops.length > 0 && (
-          <section aria-labelledby="storefronts-heading" className="mb-8 sm:mb-10">
-            <div className="mb-3 flex items-center justify-between">
-              <h2
-                id="storefronts-heading"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2"
-              >
-                <Store className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                Storefronts
-              </h2>
-              <span className="text-xs text-ink-3 tabular-nums">
-                {shops.length} active
-              </span>
-            </div>
-
-            <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
-              {shops.map((shopItem) => (
-                <Link
-                  key={shopItem.channel}
-                  href={`/s/${shopItem.channel}`}
-                  className="group flex w-64 shrink-0 snap-start items-center gap-3 rounded-2xl border border-line bg-surface p-3 transition-shadow motion-safe:hover:shadow-card"
-                >
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-2">
-                    {shopItem.previewImage ? (
-                      <img
-                        src={shopItem.previewImage}
-                        alt={shopItem.name}
-                        width={56}
-                        height={56}
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-sm font-bold uppercase text-ink-2">
-                        {shopItem.channel.slice(0, 2)}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <p
-                        className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent"
-                        translate="no"
-                      >
-                        @{shopItem.channel}
-                      </p>
-                      <ArrowUpRight
-                        className="h-4 w-4 shrink-0 text-ink-3 transition-transform group-hover:text-accent motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
-                      {shopItem.availableCount} available · {shopItem.soldCount} sold
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] font-semibold text-ink tabular-nums">
-                      {shopItem.minPriceETB !== null && shopItem.maxPriceETB !== null
-                        ? shopItem.minPriceETB === shopItem.maxPriceETB
-                          ? `${shopItem.minPriceETB.toLocaleString("en-US")} ETB`
-                          : `${shopItem.minPriceETB.toLocaleString("en-US")} – ${shopItem.maxPriceETB.toLocaleString("en-US")} ETB`
-                        : "Check Telegram"}
-                    </p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
+        <HomeShowcase
+          shops={shops}
+          freshDrops={freshDrops}
+          totalCatalogCount={facets.totalCatalogCount}
+          categoryCount={categoryCount}
+        />
 
         {/* Global Searchable Catalog */}
         {dbError ? (

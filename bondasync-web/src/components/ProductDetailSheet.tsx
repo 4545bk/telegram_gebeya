@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowUpRight,
+  Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +21,7 @@ import type { CatalogItem } from "@/lib/listings";
 import { haptic, openExternal } from "@/lib/telegram";
 import { CATEGORY_META, formatConditionLabel, formatETB, formatPostDate } from "./categories";
 import { Dialog } from "./Dialog";
+import { useWatchlist } from "./WatchlistProvider";
 
 interface ProductDetailSheetProps {
   item: CatalogItem | null;
@@ -39,6 +42,8 @@ export function ProductDetailSheet({
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
   const [refCopied, setRefCopied] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
+  const { isSaved, toggleSave } = useWatchlist();
+  const saved = item ? isSaved(item.id) : false;
 
   useEffect(() => {
     setPhotoIdx(0);
@@ -90,7 +95,7 @@ export function ProductDetailSheet({
 
   const handleShare = async () => {
     if (!item) return;
-    const shareUrl = `${window.location.origin}/?p=${encodeURIComponent(item.id)}`;
+    const shareUrl = `${window.location.origin}/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({ title: item.title, url: shareUrl });
@@ -155,14 +160,24 @@ export function ProductDetailSheet({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close product details"
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <Link
+                href={`/p/${encodeURIComponent(item.channel)}/${item.messageId}`}
+                onClick={onClose}
+                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:text-accent"
+              >
+                Full page
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close product details"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           {/* Scrollable Body */}
@@ -386,6 +401,23 @@ export function ProductDetailSheet({
                 Open on Telegram
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
               </a>
+
+              <button
+                type="button"
+                aria-pressed={saved}
+                onClick={() => toggleSave(item)}
+                aria-label={saved ? "Remove from saved watchlist" : "Save to watchlist"}
+                className={`inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                  saved
+                    ? "border-accent/40 bg-accent-soft text-accent"
+                    : "border-line bg-surface-2 text-ink hover:border-line-strong hover:bg-canvas"
+                }`}
+              >
+                <Bookmark
+                  className={`h-4 w-4 ${saved ? "fill-accent" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
 
               <button
                 type="button"

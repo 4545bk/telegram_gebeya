@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
 import type { SearchResponse, SearchSuggestion, SortMode } from "@/lib/search";
 import { haptic } from "@/lib/telegram";
 import { CATEGORY_META } from "./categories";
 import { Dialog } from "./Dialog";
 import { FilterPanel } from "./FilterPanel";
+import { useLanguage } from "./LanguageProvider";
 import { ProductCard } from "./ProductCard";
 import { ProductDetailSheet } from "./ProductDetailSheet";
 
@@ -35,6 +37,7 @@ export function CatalogBrowser({
   showShopFilter = true,
   lockedShop,
 }: CatalogBrowserProps) {
+  const { locale, t } = useLanguage();
   const [items, setItems] = useState<CatalogItem[]>(initialSearch.items);
   const [total, setTotal] = useState<number>(initialSearch.total);
   const [nextCursor, setNextCursor] = useState<number | null>(initialSearch.nextCursor);
@@ -246,13 +249,6 @@ export function CatalogBrowser({
     }
   }, [initialSearch.items]);
 
-  const openItem = useCallback((item: CatalogItem) => {
-    setActiveItem(item);
-    const url = new URL(window.location.href);
-    url.searchParams.set("p", item.id);
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-  }, []);
-
   const closeItem = useCallback(() => {
     setActiveItem(null);
     const url = new URL(window.location.href);
@@ -368,7 +364,7 @@ export function CatalogBrowser({
                 : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
             }`}
           >
-            <span>All</span>
+            <span>{t("allCategories")}</span>
             <span
               className={`tabular-nums ${
                 selectedCategory === "all" ? "text-accent-ink/80" : "text-ink-3"
@@ -395,7 +391,7 @@ export function CatalogBrowser({
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{meta.label}</span>
+                <span>{getCategoryLabel(cat, locale)}</span>
                 <span
                   className={`tabular-nums ${
                     active ? "text-accent-ink/80" : "text-ink-3"
@@ -455,7 +451,7 @@ export function CatalogBrowser({
                 setSuggestOpen(false);
               }
             }}
-            placeholder="Search phones, jackets, ጫማ, sofas, or @shop…"
+            placeholder={t("searchPlaceholder")}
             className="min-h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-11 text-sm text-ink placeholder:text-ink-3 focus:border-accent"
           />
           {query && (
@@ -524,7 +520,7 @@ export function CatalogBrowser({
           >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             <span>
-              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+              {t("filtersLabel")}{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
             </span>
           </button>
 
@@ -538,11 +534,11 @@ export function CatalogBrowser({
               onChange={(e) => setSortBy(e.target.value as SortMode)}
               className="min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm font-medium text-ink focus:border-accent sm:w-auto"
             >
-              <option value="relevance">Sort: Best match</option>
-              <option value="newest">Sort: Newest</option>
-              <option value="popular">Sort: Most viewed</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
+              <option value="relevance">{t("sortRelevance")}</option>
+              <option value="newest">{t("sortNewest")}</option>
+              <option value="popular">{t("sortPopular")}</option>
+              <option value="price_asc">{t("sortPriceAsc")}</option>
+              <option value="price_desc">{t("sortPriceDesc")}</option>
             </select>
           </div>
         </div>
@@ -600,7 +596,7 @@ export function CatalogBrowser({
                 className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-accent hover:underline lg:min-h-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reset filters
+                {t("resetFilters")}
               </button>
             )}
           </div>
@@ -617,10 +613,10 @@ export function CatalogBrowser({
           {items.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
               <p className="font-display text-lg font-semibold text-ink">
-                No listings match these filters
+                {t("noMatchesTitle")}
               </p>
               <p className="mt-1.5 text-sm text-ink-2">
-                Clear your search or turn off Availability to see every synced item.
+                {t("noMatchesBody")}
               </p>
               <button
                 type="button"
@@ -628,7 +624,7 @@ export function CatalogBrowser({
                 className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Clear all filters
+                {t("clearAllFilters")}
               </button>
             </div>
           ) : (
@@ -644,7 +640,6 @@ export function CatalogBrowser({
                     item={item}
                     isSold={Boolean(reportedSoldIds[item.id]) || item.status === "sold"}
                     showShopLink={showShopFilter && !lockedShop}
-                    onSelect={openItem}
                   />
                 ))}
               </div>
@@ -661,8 +656,8 @@ export function CatalogBrowser({
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     )}
                     {isLoadingMore
-                      ? "Loading more…"
-                      : `Load more (${total - items.length} remaining)`}
+                      ? t("loadingMore")
+                      : `${t("loadMore")} (${total - items.length} ${t("remaining")})`}
                   </button>
                 </div>
               )}

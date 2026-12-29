@@ -6,6 +6,7 @@ import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBro
 import { ShopHeaderActions } from "@/components/ShopClaimModal";
 import { ShopMobileActionBar } from "@/components/ShopMobileActionBar";
 import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 import { loadCatalog } from "@/lib/listings";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
@@ -123,8 +124,10 @@ export default async function ShopStorefrontPage({
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">
-      {/* Storefront Header */}
-      <header className="border-b border-line bg-surface pt-[var(--safe-top)]">
+      <SiteHeader compact />
+
+      {/* Storefront Profile Banner */}
+      <section aria-label="Storefront profile" className="border-b border-line bg-surface">
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6">
           <Link
             href="/"
@@ -200,7 +203,7 @@ export default async function ShopStorefrontPage({
             <ShopHeaderActions channel={summary.channel} />
           </div>
         </div>
-      </header>
+      </section>
 
       <main
         id="main-content"

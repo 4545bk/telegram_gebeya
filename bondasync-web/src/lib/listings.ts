@@ -446,3 +446,163 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
     return { items: [], shops: [], dataSource: "json" };
   }
 }
+
+export interface ProductDetailResult {
+  item: CatalogItem | null;
+  shop: ShopSummary | null;
+  similarItems: CatalogItem[];
+  dataSource: "mongodb" | "json";
+}
+
+function pickSimilarItems(
+  target: CatalogItem,
+  pool: CatalogItem[],
+  limit = 6
+): CatalogItem[] {
+  const candidates = pool.filter(
+    (entry) =>
+      entry.id !== target.id &&
+      entry.images.length > 0 &&
+      (entry.category === target.category || entry.channel === target.channel)
+  );
+
+  const scored = candidates.map((entry) => {
+    let score = 0;
+    if (entry.category === target.category) score += 100;
+    if (entry.subCategory && target.subCategory && entry.subCategory === target.subCategory) {
+      score += 35;
+    }
+    if (entry.status === "available") score += 40;
+    if (entry.channel !== target.channel) score += 15; // encourage cross-shop discovery
+    if (entry.brand && target.brand && entry.brand.toLowerCase() === target.brand.toLowerCase()) {
+      score += 20;
+    }
+    if (entry.priceETB !== null && target.priceETB !== null) {
+      const ratio = Math.abs(entry.priceETB - target.priceETB) / Math.max(target.priceETB, 1);
+      if (ratio <= 0.4) score += 15;
+    }
+    return { entry, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((s) => s.entry);
+}
+
+export async function loadProductWithSimilar(
+  rawChannel: string,
+  messageId: number
+): Promise<ProductDetailResult> {
+  const channel = rawChannel.trim().toLowerCase();
+  if (!channel || !Number.isInteger(messageId) || messageId <= 0) {
+    return { item: null, shop: null, similarItems: [], dataSource: "mongodb" };
+  }
+
+  let db = null;
+  try {
+    db = await getMongoDb();
+  } catch (error) {
+    console.error("[bondasync-web] MongoDB error in loadProductWithSimilar:", error);
+  }
+
+  if (db) {
+    try {
+      const shopsCol = db.collection<{
+        telegramHandle: string;
+        name?: string;
+        bio?: string | null;
+        claimed?: boolean;
+        isActive?: boolean;
+      }>("shops");
+
+      const shopDoc = await shopsCol.findOne({
+        telegramHandle: channel,
+        isActive: { $ne: false },
+      });
+
+      const productsCol = db.collection<RawIngestRecord>("products");
+      const rawDoc = await productsCol.findOne({
+        channel,
+        messageId,
+        isProduct: { $ne: false },
+      });
+
+      if (!rawDoc || (shopDoc && shopDoc.isActive === false)) {
+        return { item: null, shop: null, similarItems: [], dataSource: "mongodb" };
+      }
+
+      const item = normalizeRecord(rawDoc);
+
+      const [shopDocs, categoryDocs] = await Promise.all([
+        productsCol
+          .find({ channel, isProduct: { $ne: false } })
+          .sort({ postedAt: -1, messageId: -1 })
+          .limit(60)
+          .toArray(),
+        productsCol
+          .find({
+            isProduct: { $ne: false },
+            $or: [
+              { category: item.category },
+              ...(item.category === "fashion"
+                ? [{ category: { $in: ["jacket", "pants", "shirt", "dress", "bag"] } }]
+                : []),
+            ],
+          })
+          .sort({ postedAt: -1, messageId: -1 })
+          .limit(40)
+          .toArray(),
+      ]);
+
+      const shopItems = shopDocs.map(normalizeRecord);
+      const shopMetaMap = new Map([
+        [
+          channel,
+          {
+            name: shopDoc?.name,
+            bio: shopDoc?.bio ?? null,
+            claimed: shopDoc?.claimed === true,
+          },
+        ],
+      ]);
+      const shopSummary = buildShopSummaries(shopItems, shopMetaMap)[0] ?? null;
+
+      const combinedPool = Array.from(
+        new Map(
+          [...categoryDocs.map(normalizeRecord), ...shopItems].map((p) => [p.id, p])
+        ).values()
+      );
+      const similarItems = pickSimilarItems(item, combinedPool, 6);
+
+      return {
+        item,
+        shop: shopSummary,
+        similarItems,
+        dataSource: "mongodb",
+      };
+    } catch (error) {
+      console.error("[bondasync-web] Query error in loadProductWithSimilar:", error);
+      return { item: null, shop: null, similarItems: [], dataSource: "mongodb" };
+    }
+  }
+
+  // Fallback to local JSON catalog
+  const catalog = await loadCatalog();
+  const item =
+    catalog.items.find(
+      (entry) => entry.channel === channel && entry.messageId === messageId
+    ) ?? null;
+
+  if (!item) {
+    return { item: null, shop: null, similarItems: [], dataSource: catalog.dataSource };
+  }
+
+  const shop = catalog.shops.find((s) => s.channel === channel) ?? null;
+  const similarItems = pickSimilarItems(item, catalog.items, 6);
+
+  return {
+    item,
+    shop,
+    similarItems,
+    dataSource: catalog.dataSource,
+  };
+}
