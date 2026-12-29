@@ -1,0 +1,105 @@
+name: Telegram Gebeya Auto-Sync
+
+on:
+  schedule:
+    # Incremental sync every 30 minutes across all active Ethiopian channels
+    - cron: "*/30 * * * *"
+    # Zero-AI SOLD / price-edit re-poll + 90-day archive at 6 AM & 6 PM Addis time (UTC+3)
+    - cron: "0 3,15 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Pipeline mode to run"
+        required: true
+        default: "sync"
+        type: choice
+        options:
+          - sync
+          - repoll-sold
+          - backfill
+          - discover
+
+concurrency:
+  group: telegram-gebeya-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: bondasync-ingest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install ingest dependencies
+        run: bun install
+
+      - name: Verify required secrets
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+        run: |
+          missing=""
+          for key in MONGODB_URI GEMINI_API_KEY R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_PUBLIC_BASE_URL; do
+            eval "val=\$$key"
+            if [ -z "$val" ]; then
+              missing="$missing $key"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub Actions secrets:$missing"
+            echo "Add them at: Settings -> Secrets and variables -> Actions -> New repository secret"
+            exit 1
+          fi
+
+      - name: Run Telegram Gebeya ingest pipeline
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ secrets.MONGODB_DB || 'bondasync' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET || 'bondasync-images' }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL || 'https://telegram-gebeya.vercel.app' }}
+          MAX_CANDIDATES_PER_CHANNEL: "12"
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ github.event.inputs.mode }}"
+          elif [ "${{ github.event.schedule }}" = "0 3,15 * * *" ]; then
+            MODE="repoll-sold"
+          else
+            MODE="sync"
+          fi
+
+          echo "Running mode: $MODE"
+          case "$MODE" in
+            repoll-sold)
+              bun run index.ts --repoll-sold
+              ;;
+            backfill)
+              bun run index.ts --concurrency=3 --backfill=2
+              ;;
+            discover)
+              bun run discover.ts --limit=30
+              ;;
+            *)
+              bun run index.ts --concurrency=3
+              ;;
+          esac

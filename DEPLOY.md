@@ -46,22 +46,33 @@ Before launching publicly or onboarding merchants, rotate any credentials that w
 
 ---
 
-## 3. 24/7 Auto-Sync Worker (`bondasync-ingest`) on Render or Railway (`P25`)
+## 3. 24/7 Auto-Sync Worker (`bondasync-ingest`) (`P25`)
 
-The repository includes `bondasync-ingest/Dockerfile` and root `render.yaml`.
+### Option A — GitHub Actions (Recommended: \$0 / No Credit Card Required)
+Public GitHub repositories get **unlimited free GitHub Actions minutes**. This repo includes `.github/workflows/ingest.yml`, which automatically runs:
+- Incremental sync (`--concurrency=3`) every **30 minutes**
+- Zero-AI `SOLD / ተሽጧል` re-poll + 90-day archive at **6 AM & 6 PM Addis Ababa time**
+- Manual 1-click trigger (`sync`, `repoll-sold`, `backfill`, or `discover`) from the **Actions** tab
 
-### Option A — Render (Recommended Blueprint)
+**Setup (2 minutes, no card needed):**
+1. Open your GitHub repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
+2. Add these 6 required secrets:
+   - `MONGODB_URI`
+   - `GEMINI_API_KEY`
+   - `R2_ACCOUNT_ID`
+   - `R2_ACCESS_KEY_ID`
+   - `R2_SECRET_ACCESS_KEY`
+   - `R2_PUBLIC_BASE_URL`
+   *(Optional defaults already set: `MONGODB_DB=bondasync`, `R2_BUCKET=bondasync-images`, `GEMINI_MODEL=gemini-3.1-flash-lite`.)*
+3. Go to **Actions** → **Telegram Gebeya Auto-Sync** → **Run workflow** to verify your first cloud run!
+
+### Option B — Render (Paid Worker Blueprint, ~\$7/mo)
+The repository also includes `bondasync-ingest/Dockerfile` and root `render.yaml` if you later migrate to a dedicated Render worker:
 1. Go to https://dashboard.render.com → **New +** → **Blueprint** → select `4545bk/telegram_gebeya`.
 2. Render reads `render.yaml` (`bondasync-ingest/Dockerfile`, command `bun run index.ts --cron`).
-3. Enter the secret environment variables when prompted:
-   - `GEMINI_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BASE_URL`, `MONGODB_URI`.
-4. Deploy. The worker automatically:
-   - Runs incremental tiered extraction (Fast-Path regex → Multimodal Gemini Vision fallback) every **25 minutes** (`SYNC_INTERVAL_MIN=25`)
-   - Auto-cools down broken/private handles with exponential backoff (`15m → 1h → 6h → 24h`)
-   - Re-polls `SOLD / ተሽጧል` & price edits + archives sold listings older than 90 days every **12 hours** (`REPOLL_INTERVAL_HOURS=12`)
-   - Logs every run to MongoDB's `sync_jobs` collection (viewable in `/admin`)
+3. Enter the secret environment variables when prompted (`GEMINI_API_KEY`, `R2_*`, `MONGODB_URI`).
 
-### Option B — Railway
+### Option C — Railway
 1. Go to https://railway.app/new → **Deploy from GitHub repo**.
 2. Set **Root Directory** to `bondasync-ingest` (auto-detects `Dockerfile`).
 3. Add the environment variables from `bondasync-ingest/.env.example`.
