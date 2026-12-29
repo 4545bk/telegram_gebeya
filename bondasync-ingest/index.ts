@@ -6,6 +6,7 @@ import * as cheerio from "cheerio";
 import sharp from "sharp";
 import { DEFAULT_CHANNELS } from "./channels";
 import {
+  archiveStaleSoldProducts,
   getActiveShopHandles,
   getCoolingDownShopHandles,
   getExistingProductsMap,
@@ -191,7 +192,7 @@ const LISTING_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-function computeContentHash(rawCaption: string, photoCount: number): string {
+export function computeContentHash(rawCaption: string, photoCount: number): string {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(`${rawCaption.trim()}|${photoCount}`);
   return hasher.digest("hex").slice(0, 16);
@@ -218,7 +219,7 @@ function initR2Config(): R2Config | null {
   return { client, publicBaseUrl };
 }
 
-function normalizeHandle(raw: string): string {
+export function normalizeHandle(raw: string): string {
   const cleaned = raw
     .trim()
     .replace(/^https?:\/\/(?:www\.)?t\.me\//i, "")
@@ -230,7 +231,7 @@ function normalizeHandle(raw: string): string {
   return handle.toLowerCase();
 }
 
-function extractBackgroundImageUrl(style: string | undefined): string | null {
+export function extractBackgroundImageUrl(style: string | undefined): string | null {
   if (!style) return null;
   const match = style.match(/background-image\s*:\s*url\(\s*['"]?([^'")\s]+)['"]?\s*\)/i);
   return match?.[1] ?? null;
@@ -245,7 +246,7 @@ function areAdjacentAlbumPosts(a: ScrapedPost, b: ScrapedPost): boolean {
   return Math.abs(tsA - tsB) <= 3000;
 }
 
-function mergeAdjacentAlbums(oldestFirstPosts: ScrapedPost[]): {
+export function mergeAdjacentAlbums(oldestFirstPosts: ScrapedPost[]): {
   posts: ScrapedPost[];
   mergedAlbumPhotos: number;
 } {
@@ -680,7 +681,11 @@ async function processListingImages(
       webpBuffer = await compressToWebp(rawBytes);
     }
 
-    await s3File.write(webpBuffer, { type: "image/webp" });
+    await s3File.write(webpBuffer, {
+      type: "image/webp",
+      // Immutable 1-year edge cache for hashed {channel}/{messageId}-{idx}.webp objects
+      ...( { cacheControl: "public, max-age=31536000, immutable" } as Record<string, unknown> ),
+    });
     if (webpStats) {
       webpStats.uploadedCount += 1;
       webpStats.totalBytes += webpBuffer.byteLength;
@@ -873,7 +878,9 @@ async function runRepollSoldPass(
   }
 
   const finishedAt = new Date();
+  let archivedCount = 0;
   if (mongo) {
+    archivedCount = await archiveStaleSoldProducts(mongo, 90);
     await recordSyncJob(mongo, {
       mode: "repoll-sold",
       startedAt,
@@ -894,7 +901,7 @@ async function runRepollSoldPass(
   }
 
   console.log(
-    `[repoll-sold] Done. Newly marked sold: ${totalSoldUpdated} | Price edits detected: ${totalPriceUpdates}`
+    `[repoll-sold] Done. Newly marked sold: ${totalSoldUpdated} | Price edits detected: ${totalPriceUpdates} | Stale sold archived (>90d): ${archivedCount}`
   );
 }
 
@@ -1467,7 +1474,9 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error) => {
-  console.error("Fatal ingest error:", error);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((error) => {
+    console.error("Fatal ingest error:", error);
+    process.exit(1);
+  });
+}

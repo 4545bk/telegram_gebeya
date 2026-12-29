@@ -1,0 +1,136 @@
+import { describe, expect, it } from "bun:test";
+import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
+import {
+  computeContentHash,
+  extractBackgroundImageUrl,
+  mergeAdjacentAlbums,
+  normalizeHandle,
+} from "./index";
+import {
+  normalizeAddisLocation,
+  normalizeCategory,
+  normalizePhoneET,
+  sanitizePriceETB,
+} from "./normalize";
+
+describe("normalizeHandle", () => {
+  it("strips @, https://t.me/, /s/, query strings, and lowercases", () => {
+    expect(normalizeHandle("@BinaBonda")).toBe("binabonda");
+    expect(normalizeHandle("https://t.me/s/GojoGebeya?before=123")).toBe("gojogebeya");
+    expect(normalizeHandle("t.me/Addis_Thrifty/42")).toBe("addis_thrifty");
+  });
+});
+
+describe("Ethiopian field normalizers", () => {
+  it("normalizes 09/07/251 phone numbers to +251 format", () => {
+    expect(normalizePhoneET("0911223344")).toBe("+251911223344");
+    expect(normalizePhoneET("0712345678")).toBe("+251712345678");
+    expect(normalizePhoneET("+251 911-22-33-44")).toBe("+251911223344");
+    expect(normalizePhoneET("invalid")).toBeNull();
+  });
+
+  it("canonicalizes Addis Ababa English and Amharic neighborhoods", () => {
+    expect(normalizeAddisLocation("bole medhanialem", "")).toBe("Bole");
+    expect(normalizeAddisLocation(null, "Available around መገናኛ")).toBe("Megenagna");
+    expect(normalizeAddisLocation(null, "Pick up at ፒያሳ")).toBe("Piassa");
+  });
+
+  it("maps legacy bonda categories into canonical 10-category taxonomy", () => {
+    expect(normalizeCategory("jacket")).toEqual({
+      category: "fashion",
+      subCategory: "jacket",
+    });
+    expect(normalizeCategory("phones", "iphone")).toEqual({
+      category: "phones",
+      subCategory: "iphone",
+    });
+  });
+
+  it("rejects phone numbers accidentally parsed as ETB prices", () => {
+    expect(sanitizePriceETB(911223344)).toBeNull();
+    expect(sanitizePriceETB(251911223344)).toBeNull();
+    expect(sanitizePriceETB(45000)).toBe(45000);
+    expect(sanitizePriceETB(10)).toBeNull();
+  });
+});
+
+describe("Tier-1 deterministic fast-path extractor", () => {
+  it("extracts rich structured phone captions without calling Gemini", () => {
+    const caption = [
+      "iPhone 13 Pro 256GB Graphite",
+      "Brand new sealed box",
+      "Price: 82,000 Birr",
+      "Location: Bole",
+      "Call 0911223344",
+    ].join("\n");
+
+    const extracted = tryFastExtract(caption);
+    expect(extracted.matched).toBe(true);
+    if (!extracted.matched) return;
+    expect(extracted.listing.category).toBe("phones");
+    expect(extracted.listing.priceETB).toBe(82000);
+    expect(extracted.listing.size).toBe("256GB");
+    expect(extracted.listing.condition).toBe("new");
+    expect(extracted.listing.phone).toBe("+251911223344");
+    expect(extracted.listing.location).toBe("Bole");
+    expect(extracted.listing.status).toBe("available");
+  });
+
+  it("defers minimalist captions to multimodal Gemini Vision", () => {
+    expect(tryFastExtract("👑1800").matched).toBe(false);
+    expect(tryFastExtract("Size L\n1200 birr").matched).toBe(false);
+  });
+
+  it("detects explicit price edits and SOLD markers", () => {
+    expect(extractExplicitPriceETB("Price: 3,500 Birr")).toBe(3500);
+    expect(extractExplicitPriceETB("ዋጋ 12,000 ብር")).toBe(12000);
+    const soldCaption = "Nike Air Force 1 Sneakers\nSize 42\nPrice 4500 ETB\nተሽጧል";
+    const parsed = tryFastExtract(soldCaption);
+    expect(parsed.matched).toBe(true);
+    if (!parsed.matched) return;
+    expect(parsed.listing.status).toBe("sold");
+    expect(parsed.listing.category).toBe("shoes");
+  });
+});
+
+describe("Album merging & HTML helpers", () => {
+  it("extracts background-image URLs cleanly", () => {
+    expect(
+      extractBackgroundImageUrl("background-image:url('https://cdn4.telesco.pe/file/abc.jpg')")
+    ).toBe("https://cdn4.telesco.pe/file/abc.jpg");
+  });
+
+  it("merges adjacent captionless album photos posted within 3 seconds", () => {
+    const t = "2026-12-29T10:00:00.000Z";
+    const posts = [
+      {
+        channel: "binabonda",
+        messageId: 100,
+        postUrl: "https://t.me/binabonda/100",
+        rawCaption: "Nike Jacket Price 2500",
+        contentHash: computeContentHash("Nike Jacket Price 2500", 1),
+        postedAt: t,
+        viewsRaw: "1.2K",
+        photos: ["https://cdn.example/1.jpg"],
+      },
+      {
+        channel: "binabonda",
+        messageId: 101,
+        postUrl: "https://t.me/binabonda/101",
+        rawCaption: "",
+        contentHash: computeContentHash("", 1),
+        postedAt: "2026-12-29T10:00:01.000Z",
+        viewsRaw: "1.2K",
+        photos: ["https://cdn.example/2.jpg"],
+      },
+    ];
+
+    const { posts: merged, mergedAlbumPhotos } = mergeAdjacentAlbums(posts);
+    expect(merged.length).toBe(1);
+    expect(mergedAlbumPhotos).toBe(1);
+    expect(merged[0]?.photos).toEqual([
+      "https://cdn.example/1.jpg",
+      "https://cdn.example/2.jpg",
+    ]);
+  });
+});

@@ -4,6 +4,7 @@ import {
   recordAnalyticsEvent,
   type AnalyticsEventType,
 } from "@/lib/analytics";
+import { checkRateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,15 @@ const VALID_TYPE_SET = new Set<string>(ANALYTICS_EVENT_TYPES);
 const HANDLE_REGEX = /^[a-z0-9_]{3,64}$/i;
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(request, {
+    namespace: "analytics-events",
+    limit: 120,
+    windowMs: 60 * 1000,
+  });
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit.retryAfterSeconds);
+  }
+
   try {
     const body = (await request.json().catch(() => null)) as {
       type?: unknown;

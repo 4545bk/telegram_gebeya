@@ -5,10 +5,20 @@ import {
   isAdminConfigured,
   verifyAdminPassword,
 } from "@/lib/admin-auth";
+import { checkRateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(request, {
+    namespace: "admin-auth",
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit.retryAfterSeconds);
+  }
+
   if (!isAdminConfigured()) {
     return NextResponse.json(
       { error: "ADMIN_PASSWORD is not configured on the server." },

@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { invalidateCatalogCache } from "./listings";
 import { getMongoDb } from "./mongo";
 
 export interface LocalOverrides {
@@ -57,6 +58,7 @@ export async function reportProductSold(
       { returnDocument: "after" }
     );
 
+    invalidateCatalogCache();
     return {
       status: "sold",
       soldReports: typeof updated?.soldReports === "number" ? updated.soldReports : 1,
@@ -72,6 +74,7 @@ export async function reportProductSold(
     updatedAt: new Date().toISOString(),
   };
   await writeLocalOverrides(overrides);
+  invalidateCatalogCache();
 
   return {
     status: "sold",
@@ -160,6 +163,7 @@ export async function removeShopStorefront(
       },
       { upsert: true }
     );
+    invalidateCatalogCache();
     return { removed: true, storage: "mongodb" };
   }
 
@@ -168,6 +172,7 @@ export async function removeShopStorefront(
     removedAt: new Date().toISOString(),
   };
   await writeLocalOverrides(overrides);
+  invalidateCatalogCache();
 
   return { removed: true, storage: "local" };
 }

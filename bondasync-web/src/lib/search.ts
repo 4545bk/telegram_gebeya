@@ -76,7 +76,7 @@ const AMHARIC_SYNONYMS: Record<string, string[]> = {
   አዲስ: ["new"],
 };
 
-function parseViewsCount(viewsRaw: string | null): number {
+export function parseViewsCount(viewsRaw: string | null): number {
   if (!viewsRaw) return 0;
   const cleaned = viewsRaw.trim().toUpperCase().replace(/,/g, "");
   const match = cleaned.match(/^([\d.]+)\s*([KM])?$/);
@@ -88,7 +88,7 @@ function parseViewsCount(viewsRaw: string | null): number {
   return Math.round(base);
 }
 
-function isWithinEditDistanceOne(a: string, b: string): boolean {
+export function isWithinEditDistanceOne(a: string, b: string): boolean {
   if (a === b) return true;
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
@@ -112,7 +112,7 @@ function isWithinEditDistanceOne(a: string, b: string): boolean {
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
-function expandTokens(query: string): string[][] {
+export function expandTokens(query: string): string[][] {
   const rawTokens = query
     .trim()
     .toLowerCase()
@@ -127,7 +127,7 @@ function expandTokens(query: string): string[][] {
   });
 }
 
-function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: number): number {
+export function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: number): number {
   const titleLower = item.title.toLowerCase();
   const titleWords = titleLower.split(/[^a-z0-9\u1200-\u137f]+/).filter(Boolean);
   const brandLower = (item.brand ?? "").toLowerCase();
@@ -208,7 +208,7 @@ function scoreItem(item: CatalogItem, tokenGroups: string[][], nowMs: number): n
   return textScore + availabilityBoost + freshnessBoost + popularityBoost;
 }
 
-function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
+export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
   const catMap = new Map<Category, number>();
   const shopMap = new Map<string, number>();
   const locMap = new Map<string, number>();

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { invalidateCatalogCache } from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
 
 export const dynamic = "force-dynamic";
@@ -59,5 +60,6 @@ export async function PATCH(request: Request, context: RouteContext) {
     .collection("shops")
     .updateOne({ telegramHandle: channel }, { $set: updateSet });
 
+  invalidateCatalogCache();
   return NextResponse.json({ ok: true, channel, updated: updateSet });
 }

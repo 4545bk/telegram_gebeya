@@ -359,8 +359,34 @@ export function buildShopSummaries(
     );
 }
 
+const CATALOG_CACHE_TTL_MS = 30_000;
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __tgCatalogCache:
+    | Map<string, { expiresAt: number; data: CatalogLoadResult }>
+    | undefined;
+}
+
+function getCatalogCache() {
+  if (!globalThis.__tgCatalogCache) {
+    globalThis.__tgCatalogCache = new Map();
+  }
+  return globalThis.__tgCatalogCache;
+}
+
+export function invalidateCatalogCache(): void {
+  globalThis.__tgCatalogCache?.clear();
+}
+
 export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadResult> {
   const targetChannel = filterChannel?.trim().toLowerCase();
+  const cacheKey = targetChannel || "__all__";
+  const cache = getCatalogCache();
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now() && !cached.data.dbError) {
+    return cached.data;
+  }
 
   let db = null;
   let dbError: string | undefined;
@@ -415,17 +441,23 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         .find({
           channel: { $in: Array.from(activeHandles) },
           isProduct: { $ne: false },
+          archived: { $ne: true },
         })
         .sort({ postedAt: -1, messageId: -1 })
         .limit(targetChannel ? 100 : 300)
         .toArray();
 
       const items = docs.map(normalizeRecord);
-      return {
+      const result: CatalogLoadResult = {
         items,
         shops: buildShopSummaries(items, shopMetaMap),
         dataSource: "mongodb",
       };
+      cache.set(cacheKey, {
+        expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+        data: result,
+      });
+      return result;
     } catch (error) {
       dbError = error instanceof Error ? error.message : "Database query failed";
       console.error("[bondasync-web] MongoDB query error:", dbError);
@@ -560,6 +592,7 @@ export async function loadProductWithSimilar(
         channel,
         messageId,
         isProduct: { $ne: false },
+        archived: { $ne: true },
       });
 
       if (!rawDoc || (shopDoc && shopDoc.isActive === false)) {
@@ -570,13 +603,14 @@ export async function loadProductWithSimilar(
 
       const [shopDocs, categoryDocs] = await Promise.all([
         productsCol
-          .find({ channel, isProduct: { $ne: false } })
+          .find({ channel, isProduct: { $ne: false }, archived: { $ne: true } })
           .sort({ postedAt: -1, messageId: -1 })
           .limit(60)
           .toArray(),
         productsCol
           .find({
             isProduct: { $ne: false },
+            archived: { $ne: true },
             $or: [
               { category: item.category },
               ...(item.category === "fashion"

@@ -18,6 +18,7 @@ function parseOptionalNumber(raw: string | null): number | undefined {
 }
 
 export async function GET(request: Request) {
+  const startedAt = Date.now();
   try {
     const { searchParams } = new URL(request.url);
     const rawSort = searchParams.get("sort");
@@ -42,9 +43,11 @@ export async function GET(request: Request) {
       limit: parseOptionalNumber(searchParams.get("limit")),
     });
 
+    const elapsedMs = Date.now() - startedAt;
     return NextResponse.json(result, {
       headers: {
-        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "X-Response-Time-Ms": String(elapsedMs),
       },
     });
   } catch (error) {

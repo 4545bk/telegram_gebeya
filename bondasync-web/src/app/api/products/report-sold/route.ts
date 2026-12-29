@@ -1,7 +1,17 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 import { reportProductSold } from "@/lib/store-actions";
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(request, {
+    namespace: "report-sold",
+    limit: 15,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit.retryAfterSeconds);
+  }
+
   try {
     const body = (await request.json()) as {
       channel?: unknown;

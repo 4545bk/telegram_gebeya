@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 import { requestShopClaim } from "@/lib/store-actions";
 
 interface RouteContext {
@@ -6,6 +7,15 @@ interface RouteContext {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const limit = checkRateLimit(request, {
+    namespace: "shop-claim",
+    limit: 5,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit.retryAfterSeconds);
+  }
+
   try {
     const { shop } = await context.params;
     const channel = decodeURIComponent(shop).trim().toLowerCase();

@@ -40,7 +40,8 @@ export function normalizePhoneET(raw: string | null | undefined): string | null 
   if (localMatch?.[1]) {
     return `+251${localMatch[1]}`;
   }
-  return raw.trim() || null;
+  const digitsOnly = raw.replace(/\D/g, "");
+  return digitsOnly.length >= 9 && digitsOnly.length <= 13 ? raw.trim() : null;
 }
 
 const ADDIS_LOCATIONS: Array<{ canonical: string; pattern: RegExp }> = [

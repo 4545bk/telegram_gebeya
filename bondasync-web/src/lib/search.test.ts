@@ -1,0 +1,143 @@
+import { describe, expect, it } from "bun:test";
+import type { CatalogItem } from "./listings";
+import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
+import {
+  buildFacets,
+  expandTokens,
+  isWithinEditDistanceOne,
+  parseViewsCount,
+  scoreItem,
+} from "./search";
+
+function makeItem(overrides: Partial<CatalogItem>): CatalogItem {
+  return {
+    id: "shop-1",
+    channel: "addisshop",
+    messageId: 1,
+    postUrl: "https://t.me/addisshop/1",
+    rawCaption: "Great item",
+    postedAt: new Date("2026-12-28T10:00:00.000Z").toISOString(),
+    viewsRaw: "500",
+    images: ["https://pub.r2.dev/addisshop/1-0.webp"],
+    sourcePhotoCount: 1,
+    aiExtracted: true,
+    title: "Sample Product",
+    category: "other",
+    subCategory: null,
+    size: null,
+    brand: null,
+    color: null,
+    condition: "unknown",
+    priceETB: 1500,
+    currency: "ETB",
+    phone: null,
+    location: "Bole",
+    status: "available",
+    soldReports: 0,
+    ...overrides,
+  };
+}
+
+describe("Amharic query expansion & typo tolerance", () => {
+  it("expands Amharic keywords into English synonyms", () => {
+    const groups = expandTokens("ጫማ");
+    expect(groups[0]).toContain("shoes");
+    expect(groups[0]).toContain("sneakers");
+
+    const phoneGroups = expandTokens("ስልክ");
+    expect(phoneGroups[0]).toContain("phones");
+    expect(phoneGroups[0]).toContain("iphone");
+  });
+
+  it("matches edit-distance-1 typos and rejects distant words", () => {
+    expect(isWithinEditDistanceOne("ipone", "iphone")).toBe(true);
+    expect(isWithinEditDistanceOne("jaket", "jacket")).toBe(true);
+    expect(isWithinEditDistanceOne("sofa", "laptop")).toBe(false);
+  });
+
+  it("parses Telegram K/M view counts accurately", () => {
+    expect(parseViewsCount("1.4K")).toBe(1400);
+    expect(parseViewsCount("2.5M")).toBe(2500000);
+    expect(parseViewsCount("320")).toBe(320);
+    expect(parseViewsCount(null)).toBe(0);
+  });
+});
+
+describe("Search ranking & facets", () => {
+  const nowMs = Date.parse("2026-12-29T12:00:00.000Z");
+
+  it("ranks exact title matches above caption-only matches and available above sold", () => {
+    const titleMatch = makeItem({
+      id: "a-1",
+      title: "iPhone 13 Pro 256GB",
+      category: "phones",
+      brand: "Apple",
+      status: "available",
+    });
+    const captionMatch = makeItem({
+      id: "a-2",
+      title: "Protective Silicone Case",
+      category: "electronics",
+      rawCaption: "Fits iPhone 13 Pro neatly",
+      status: "available",
+    });
+    const soldTitleMatch = makeItem({
+      id: "a-3",
+      title: "iPhone 13 Pro 256GB",
+      category: "phones",
+      brand: "Apple",
+      status: "sold",
+    });
+
+    const groups = expandTokens("iphone");
+    const s1 = scoreItem(titleMatch, groups, nowMs);
+    const s2 = scoreItem(captionMatch, groups, nowMs);
+    const s3 = scoreItem(soldTitleMatch, groups, nowMs);
+
+    expect(s1).toBeGreaterThan(s2);
+    expect(s1).toBeGreaterThan(s3);
+  });
+
+  it("matches Amharic ጫማ against English Sneakers title", () => {
+    const shoe = makeItem({
+      title: "Adidas Campus Sneakers",
+      category: "shoes",
+      subCategory: "sneakers",
+    });
+    const score = scoreItem(shoe, expandTokens("ጫማ"), nowMs);
+    expect(score).toBeGreaterThan(0);
+  });
+
+  it("computes accurate facets and price bounds", () => {
+    const items = [
+      makeItem({ id: "1", category: "phones", priceETB: 45000, location: "Bole", size: "128GB" }),
+      makeItem({ id: "2", category: "shoes", priceETB: 3200, location: "Bole", size: "42" }),
+      makeItem({ id: "3", category: "shoes", priceETB: 4800, location: "Megenagna", size: "43" }),
+    ];
+    const facets = buildFacets(items);
+    expect(facets.totalCatalogCount).toBe(3);
+    expect(facets.categories[0]).toEqual({ value: "shoes", count: 2 });
+    expect(facets.priceBounds).toEqual({ min: 3200, max: 45000 });
+    expect(facets.locations[0]).toEqual({ value: "Bole", count: 2 });
+  });
+});
+
+describe("Sliding-window IP rate limiter", () => {
+  it("allows up to limit and blocks subsequent requests with retryAfterSeconds", () => {
+    resetRateLimitStoreForTests();
+    const req = new Request("http://localhost:3000/api/events", {
+      headers: { "x-forwarded-for": "196.188.10.20" },
+    });
+    const opts = { namespace: "test-ns", limit: 2, windowMs: 60_000 };
+    const t0 = 1_700_000_000_000;
+
+    expect(checkRateLimit(req, opts, t0).allowed).toBe(true);
+    expect(checkRateLimit(req, opts, t0 + 100).allowed).toBe(true);
+    const blocked = checkRateLimit(req, opts, t0 + 200);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+
+    // After window passes, requests are allowed again
+    expect(checkRateLimit(req, opts, t0 + 61_000).allowed).toBe(true);
+  });
+});

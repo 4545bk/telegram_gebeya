@@ -4,6 +4,7 @@ import { getSearchSuggestions } from "@/lib/search";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  const startedAt = Date.now();
   try {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get("q") ?? "";
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
       {
         headers: {
           "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          "X-Response-Time-Ms": String(Date.now() - startedAt),
         },
       }
     );

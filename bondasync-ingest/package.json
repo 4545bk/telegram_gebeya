@@ -9,6 +9,7 @@
     "ingest:backfill": "bun run index.ts --backfill=2",
     "repoll-sold": "bun run index.ts --repoll-sold",
     "worker": "bun run index.ts --cron",
+    "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

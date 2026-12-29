@@ -58,6 +58,8 @@ export interface ProductDocument {
   sourcePhotoCount: number;
   status: ListingStatus;
   soldReports: number;
+  archived?: boolean;
+  archivedAt?: Date | null;
   postedAt: Date | null;
   viewsRaw: string | null;
   aiExtracted: boolean;
@@ -118,6 +120,7 @@ export async function initMongoStore(): Promise<MongoStore | null> {
     products.createIndex({ size: 1 }),
     products.createIndex({ category: 1, postedAt: -1 }),
     products.createIndex({ location: 1 }),
+    products.createIndex({ archived: 1, status: 1, updatedAt: -1 }),
     products.createIndex(
       {
         title: "text",
@@ -129,6 +132,8 @@ export async function initMongoStore(): Promise<MongoStore | null> {
       { name: "products_search_text" }
     ),
     syncJobs.createIndex({ startedAt: -1 }),
+    db.collection("shop_stats_daily").createIndex({ channel: 1, date: 1 }, { unique: true }),
+    db.collection("product_stats").createIndex({ channel: 1, messageId: 1 }, { unique: true }),
   ]);
 
   return {
@@ -348,4 +353,30 @@ export async function getActiveShopHandles(store: MongoStore): Promise<string[]>
     .find({ isActive: { $ne: false } }, { projection: { telegramHandle: 1 } })
     .toArray();
   return docs.map((d) => d.telegramHandle.toLowerCase());
+}
+
+export async function archiveStaleSoldProducts(
+  store: MongoStore,
+  olderThanDays = 90
+): Promise<number> {
+  const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const res = await store.products.updateMany(
+    {
+      status: "sold",
+      archived: { $ne: true },
+      $or: [
+        { postedAt: { $lt: cutoff } },
+        { postedAt: null, updatedAt: { $lt: cutoff } },
+      ],
+    },
+    {
+      $set: {
+        archived: true,
+        archivedAt: now,
+        updatedAt: now,
+      },
+    }
+  );
+  return res.modifiedCount;
 }
