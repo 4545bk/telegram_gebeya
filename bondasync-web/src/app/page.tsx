@@ -1,25 +1,83 @@
 import Link from "next/link";
 import { ArrowUpRight, Store } from "lucide-react";
-import { CatalogBrowser } from "@/components/CatalogBrowser";
+import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import { RetryButton } from "@/components/RetryButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { loadCatalog } from "@/lib/listings";
+import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const { items, shops, dataSource, dbError } = await loadCatalog();
-  const aiCount = items.filter((i) => i.aiExtracted).length;
-  const availableCount = items.filter((i) => i.status === "available").length;
-  const categoryCount = new Set(items.map((i) => i.category)).size;
+const VALID_SORTS = new Set<SortMode>([
+  "relevance",
+  "newest",
+  "price_asc",
+  "price_desc",
+  "popular",
+]);
+
+function pickStr(val: string | string[] | undefined): string {
+  return Array.isArray(val) ? (val[0] ?? "") : (val ?? "");
+}
+
+interface HomePageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const sp = await searchParams;
+  const q = pickStr(sp.q).trim();
+  const category = pickStr(sp.category).trim().toLowerCase() || "all";
+  const shop = pickStr(sp.shop).trim().toLowerCase() || "all";
+  const size = pickStr(sp.size).trim() || "all";
+  const location = pickStr(sp.location).trim() || "all";
+  const rawMaxPrice = pickStr(sp.maxPrice);
+  const parsedMaxPrice = rawMaxPrice ? Number(rawMaxPrice) : Number.NaN;
+  const maxPrice = Number.isFinite(parsedMaxPrice) ? parsedMaxPrice : null;
+  const availableOnly =
+    pickStr(sp.available) === "1" || pickStr(sp.availableOnly) === "true";
+  const rawSort = pickStr(sp.sort) as SortMode;
+  const sort: SortMode = VALID_SORTS.has(rawSort)
+    ? rawSort
+    : q
+      ? "relevance"
+      : "newest";
+
+  const initialSearch = await searchCatalog({
+    q: q || undefined,
+    category,
+    shop,
+    size,
+    location,
+    maxPrice: maxPrice ?? undefined,
+    availableOnly,
+    sort,
+    cursor: 0,
+    limit: 24,
+  });
+
+  const { shops, facets, dataSource, dbError } = initialSearch;
+  const availableCount = shops.reduce((sum, s) => sum + s.availableCount, 0);
+  const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
+  const categoryCount = facets.categories.length;
+
+  const initialFilters: InitialFilterState = {
+    q,
+    category,
+    shop,
+    size,
+    location,
+    maxPrice,
+    availableOnly,
+    sort,
+  };
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">
       <SiteHeader
         shopCount={shops.length}
         availableCount={availableCount}
-        aiCount={aiCount}
+        aiCount={aiCount > 0 ? facets.totalCatalogCount : 0}
         dataSource={dataSource}
       />
 
@@ -55,7 +113,7 @@ export default async function HomePage() {
             <div>
               <dt className="text-xs text-ink-3">Live listings</dt>
               <dd className="mt-0.5 font-display text-xl font-semibold text-ink tabular-nums">
-                {items.length}
+                {facets.totalCatalogCount}
               </dd>
             </div>
             <div aria-hidden="true" className="h-8 w-px bg-line" />
@@ -85,17 +143,17 @@ export default async function HomePage() {
             </div>
 
             <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
-              {shops.map((shop) => (
+              {shops.map((shopItem) => (
                 <Link
-                  key={shop.channel}
-                  href={`/s/${shop.channel}`}
+                  key={shopItem.channel}
+                  href={`/s/${shopItem.channel}`}
                   className="group flex w-64 shrink-0 snap-start items-center gap-3 rounded-2xl border border-line bg-surface p-3 transition-shadow motion-safe:hover:shadow-card"
                 >
                   <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-2">
-                    {shop.previewImage ? (
+                    {shopItem.previewImage ? (
                       <img
-                        src={shop.previewImage}
-                        alt={shop.name}
+                        src={shopItem.previewImage}
+                        alt={shopItem.name}
                         width={56}
                         height={56}
                         loading="lazy"
@@ -105,7 +163,7 @@ export default async function HomePage() {
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-sm font-bold uppercase text-ink-2">
-                        {shop.channel.slice(0, 2)}
+                        {shopItem.channel.slice(0, 2)}
                       </div>
                     )}
                   </div>
@@ -116,7 +174,7 @@ export default async function HomePage() {
                         className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent"
                         translate="no"
                       >
-                        @{shop.channel}
+                        @{shopItem.channel}
                       </p>
                       <ArrowUpRight
                         className="h-4 w-4 shrink-0 text-ink-3 transition-transform group-hover:text-accent motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5"
@@ -124,13 +182,13 @@ export default async function HomePage() {
                       />
                     </div>
                     <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
-                      {shop.availableCount} available · {shop.soldCount} sold
+                      {shopItem.availableCount} available · {shopItem.soldCount} sold
                     </p>
                     <p className="mt-0.5 truncate text-[11px] font-semibold text-ink tabular-nums">
-                      {shop.minPriceETB !== null && shop.maxPriceETB !== null
-                        ? shop.minPriceETB === shop.maxPriceETB
-                          ? `${shop.minPriceETB.toLocaleString("en-US")} ETB`
-                          : `${shop.minPriceETB.toLocaleString("en-US")} – ${shop.maxPriceETB.toLocaleString("en-US")} ETB`
+                      {shopItem.minPriceETB !== null && shopItem.maxPriceETB !== null
+                        ? shopItem.minPriceETB === shopItem.maxPriceETB
+                          ? `${shopItem.minPriceETB.toLocaleString("en-US")} ETB`
+                          : `${shopItem.minPriceETB.toLocaleString("en-US")} – ${shopItem.maxPriceETB.toLocaleString("en-US")} ETB`
                         : "Check Telegram"}
                     </p>
                   </div>
@@ -162,7 +220,7 @@ export default async function HomePage() {
               <RetryButton />
             </div>
           </div>
-        ) : items.length === 0 ? (
+        ) : facets.totalCatalogCount === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
             <h2 className="font-display text-lg font-semibold text-ink">
               No synced listings found yet
@@ -180,7 +238,11 @@ export default async function HomePage() {
             </p>
           </div>
         ) : (
-          <CatalogBrowser items={items} showShopFilter />
+          <CatalogBrowser
+            initialSearch={initialSearch}
+            initialFilters={initialFilters}
+            showShopFilter
+          />
         )}
       </main>
 

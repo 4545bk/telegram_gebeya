@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
-import type { CatalogItem, Category } from "@/lib/listings";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import type { CatalogItem } from "@/lib/listings";
+import type { SearchResponse, SearchSuggestion, SortMode } from "@/lib/search";
 import { haptic } from "@/lib/telegram";
 import { CATEGORY_META } from "./categories";
 import { Dialog } from "./Dialog";
@@ -10,53 +11,240 @@ import { FilterPanel } from "./FilterPanel";
 import { ProductCard } from "./ProductCard";
 import { ProductDetailSheet } from "./ProductDetailSheet";
 
-interface CatalogBrowserProps {
-  items: CatalogItem[];
-  showShopFilter?: boolean;
+export interface InitialFilterState {
+  q: string;
+  category: string;
+  shop: string;
+  size: string;
+  location: string;
+  maxPrice: number | null;
+  availableOnly: boolean;
+  sort: SortMode;
 }
 
-type SortOption = "newest" | "price-asc" | "price-desc";
+interface CatalogBrowserProps {
+  initialSearch: SearchResponse;
+  initialFilters: InitialFilterState;
+  showShopFilter?: boolean;
+  lockedShop?: string;
+}
 
 export function CatalogBrowser({
-  items,
+  initialSearch,
+  initialFilters,
   showShopFilter = true,
+  lockedShop,
 }: CatalogBrowserProps) {
-  const [query, setQuery] = useState("");
-  const deferredQuery = useDeferredValue(query);
-  const [selectedShop, setSelectedShop] = useState<string>("all");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [selectedSize, setSelectedSize] = useState<string>("all");
-  const [selectedLocation, setSelectedLocation] = useState<string>("all");
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [items, setItems] = useState<CatalogItem[]>(initialSearch.items);
+  const [total, setTotal] = useState<number>(initialSearch.total);
+  const [nextCursor, setNextCursor] = useState<number | null>(initialSearch.nextCursor);
+  const [hasMore, setHasMore] = useState<boolean>(initialSearch.hasMore);
+  const [facets, setFacets] = useState(initialSearch.facets);
+
+  const [query, setQuery] = useState(initialFilters.q);
+  const [selectedShop, setSelectedShop] = useState(lockedShop ?? initialFilters.shop);
+  const [selectedCategory, setSelectedCategory] = useState(initialFilters.category);
+  const [selectedSize, setSelectedSize] = useState(initialFilters.size);
+  const [selectedLocation, setSelectedLocation] = useState(initialFilters.location);
+  const [availableOnly, setAvailableOnly] = useState(initialFilters.availableOnly);
+  const [sortBy, setSortBy] = useState<SortMode>(initialFilters.sort);
+
+  const highestPrice = facets.priceBounds.max || 5000;
+  const [maxPrice, setMaxPrice] = useState<number>(
+    initialFilters.maxPrice !== null
+      ? Math.min(initialFilters.maxPrice, highestPrice)
+      : highestPrice
+  );
+
+  const [isFetching, setIsFetching] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [activeSuggestIdx, setActiveSuggestIdx] = useState(-1);
+
   const [reportedSoldIds, setReportedSoldIds] = useState<Record<string, boolean>>({});
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<CatalogItem | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
-  const highestPrice = useMemo(() => {
-    const prices = items
-      .map((i) => i.priceETB)
-      .filter((p): p is number => typeof p === "number");
-    return prices.length > 0 ? Math.max(...prices) : 5000;
-  }, [items]);
+  const isFirstRender = useRef(true);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const suggestAbortRef = useRef<AbortController | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
 
-  const [maxPrice, setMaxPrice] = useState<number>(highestPrice);
+  const buildApiQueryString = useCallback(
+    (cursorVal = 0) => {
+      const sp = new URLSearchParams();
+      if (query.trim()) sp.set("q", query.trim());
+      if (selectedCategory !== "all") sp.set("category", selectedCategory);
+      const effectiveShop = lockedShop ?? (selectedShop !== "all" ? selectedShop : "");
+      if (effectiveShop) sp.set("shop", effectiveShop);
+      if (selectedSize !== "all") sp.set("size", selectedSize);
+      if (selectedLocation !== "all") sp.set("location", selectedLocation);
+      if (maxPrice < highestPrice) sp.set("maxPrice", String(maxPrice));
+      if (availableOnly) sp.set("available", "1");
+      sp.set("sort", sortBy);
+      if (cursorVal > 0) sp.set("cursor", String(cursorVal));
+      sp.set("limit", "24");
+      return sp.toString();
+    },
+    [
+      query,
+      selectedCategory,
+      lockedShop,
+      selectedShop,
+      selectedSize,
+      selectedLocation,
+      maxPrice,
+      highestPrice,
+      availableOnly,
+      sortBy,
+    ]
+  );
 
+  // Sync URL query params cleanly (preserving ?p=<id> if modal is open)
+  const syncUrlParams = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const keepProduct = url.searchParams.get("p");
+    const next = new URLSearchParams();
+
+    if (query.trim()) next.set("q", query.trim());
+    if (selectedCategory !== "all") next.set("category", selectedCategory);
+    if (!lockedShop && selectedShop !== "all") next.set("shop", selectedShop);
+    if (selectedSize !== "all") next.set("size", selectedSize);
+    if (selectedLocation !== "all") next.set("location", selectedLocation);
+    if (maxPrice < highestPrice) next.set("maxPrice", String(maxPrice));
+    if (availableOnly) next.set("available", "1");
+    if (sortBy !== (query.trim() ? "relevance" : "newest")) next.set("sort", sortBy);
+    if (keepProduct) next.set("p", keepProduct);
+
+    const qs = next.toString();
+    window.history.replaceState(null, "", `${url.pathname}${qs ? `?${qs}` : ""}${url.hash}`);
+  }, [
+    query,
+    selectedCategory,
+    lockedShop,
+    selectedShop,
+    selectedSize,
+    selectedLocation,
+    maxPrice,
+    highestPrice,
+    availableOnly,
+    sortBy,
+  ]);
+
+  // Trigger server-side ranked search whenever filters change
   useEffect(() => {
-    setMaxPrice(highestPrice);
-  }, [highestPrice]);
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+
+    syncUrlParams();
+
+    const timer = setTimeout(async () => {
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
+      setIsFetching(true);
+      setFetchError(null);
+      try {
+        const res = await fetch(`/api/search?${buildApiQueryString(0)}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`Search returned HTTP ${res.status}`);
+        const data = (await res.json()) as SearchResponse;
+        setItems(data.items);
+        setTotal(data.total);
+        setNextCursor(data.nextCursor);
+        setHasMore(data.hasMore);
+        setFacets(data.facets);
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          setFetchError("Unable to update search results. Please try again.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsFetching(false);
+        }
+      }
+    }, 200);
+
+    return () => clearTimeout(timer);
+  }, [buildApiQueryString, syncUrlParams]);
+
+  // Autocomplete suggestions fetch
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 1 || !suggestOpen) {
+      setSuggestions([]);
+      setActiveSuggestIdx(-1);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      suggestAbortRef.current?.abort();
+      const controller = new AbortController();
+      suggestAbortRef.current = controller;
+
+      try {
+        const sp = new URLSearchParams({ q: trimmed });
+        if (lockedShop) sp.set("shop", lockedShop);
+        const res = await fetch(`/api/search/suggest?${sp.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { suggestions?: SearchSuggestion[] };
+        setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+        setActiveSuggestIdx(-1);
+      } catch {
+        // Ignore aborted suggestion requests
+      }
+    }, 150);
+
+    return () => clearTimeout(timer);
+  }, [query, lockedShop, suggestOpen]);
+
+  // Close autocomplete on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSuggestOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   // Deep link: open modal if ?p=<id> is present on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const paramId = params.get("p");
     if (!paramId) return;
-    const match = items.find((item) => item.id === paramId);
+
+    const match = initialSearch.items.find((item) => item.id === paramId);
     if (match) {
       setActiveItem(match);
+      return;
     }
-  }, [items]);
+
+    // If deep-linked item is beyond page 1, fetch its channel directly
+    const lastDash = paramId.lastIndexOf("-");
+    if (lastDash > 0) {
+      const channel = paramId.slice(0, lastDash);
+      fetch(`/api/search?shop=${encodeURIComponent(channel)}&limit=60`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: SearchResponse | null) => {
+          const found = data?.items.find((item) => item.id === paramId);
+          if (found) setActiveItem(found);
+        })
+        .catch(() => {});
+    }
+  }, [initialSearch.items]);
 
   const openItem = useCallback((item: CatalogItem) => {
     setActiveItem(item);
@@ -72,117 +260,42 @@ export function CatalogBrowser({
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, []);
 
-  const shops = useMemo(
-    () => Array.from(new Set(items.map((i) => i.channel))).sort(),
-    [items]
-  );
-
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<Category, number>();
-    for (const item of items) {
-      counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+  const handleLoadMore = async () => {
+    if (!hasMore || nextCursor === null || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const res = await fetch(`/api/search?${buildApiQueryString(nextCursor)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as SearchResponse;
+      setItems((prev) => {
+        const seen = new Set(prev.map((i) => i.id));
+        const fresh = data.items.filter((i) => !seen.has(i.id));
+        return [...prev, ...fresh];
+      });
+      setNextCursor(data.nextCursor);
+      setHasMore(data.hasMore);
+      setTotal(data.total);
+    } catch {
+      setFetchError("Could not load more listings. Try again.");
+    } finally {
+      setIsLoadingMore(false);
     }
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-  }, [items]);
+  };
 
-  const locations = useMemo(
-    () =>
-      Array.from(
-        new Set(items.map((i) => i.location).filter((l): l is string => Boolean(l)))
-      ).sort(),
-    [items]
-  );
-
-  const sizes = useMemo(() => {
-    const unique = Array.from(
-      new Set(items.map((i) => i.size).filter((s): s is string => Boolean(s)))
-    );
-    const order = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL"];
-    return unique.sort((a, b) => {
-      const idxA = order.indexOf(a.toUpperCase());
-      const idxB = order.indexOf(b.toUpperCase());
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return a.localeCompare(b, undefined, { numeric: true });
-    });
-  }, [items]);
-
-  const filteredItems = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-
-    const matches = items.filter((item) => {
-      const effectiveStatus = reportedSoldIds[item.id] ? "sold" : item.status;
-
-      if (showShopFilter && selectedShop !== "all" && item.channel !== selectedShop) {
-        return false;
-      }
-      if (selectedCategory !== "all" && item.category !== selectedCategory) {
-        return false;
-      }
-      if (selectedLocation !== "all" && item.location !== selectedLocation) {
-        return false;
-      }
-      if (availableOnly && effectiveStatus === "sold") {
-        return false;
-      }
-      if (selectedSize !== "all" && item.size !== selectedSize) {
-        return false;
-      }
-      if (
-        maxPrice < highestPrice &&
-        item.priceETB !== null &&
-        item.priceETB > maxPrice
-      ) {
-        return false;
-      }
-      if (q) {
-        const haystack = [
-          item.title,
-          item.rawCaption,
-          item.channel,
-          item.size ?? "",
-          item.brand ?? "",
-          item.color ?? "",
-          item.category,
-          item.subCategory ?? "",
-          item.location ?? "",
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    });
-
-    return [...matches].sort((a, b) => {
-      if (sortBy === "price-asc") {
-        return (
-          (a.priceETB ?? Number.MAX_SAFE_INTEGER) -
-          (b.priceETB ?? Number.MAX_SAFE_INTEGER)
-        );
-      }
-      if (sortBy === "price-desc") {
-        return (b.priceETB ?? -1) - (a.priceETB ?? -1);
-      }
-      const timeA = a.postedAt ? Date.parse(a.postedAt) : 0;
-      const timeB = b.postedAt ? Date.parse(b.postedAt) : 0;
-      return timeB - timeA || b.messageId - a.messageId;
-    });
-  }, [
-    items,
-    deferredQuery,
-    selectedShop,
-    selectedCategory,
-    selectedLocation,
-    selectedSize,
-    availableOnly,
-    maxPrice,
-    highestPrice,
-    sortBy,
-    showShopFilter,
-    reportedSoldIds,
-  ]);
+  const handleSelectSuggestion = (s: SearchSuggestion) => {
+    setSuggestOpen(false);
+    setActiveSuggestIdx(-1);
+    if (s.type === "category") {
+      setSelectedCategory(s.value);
+      setQuery("");
+    } else if (s.type === "shop" && !lockedShop) {
+      setSelectedShop(s.value);
+      setQuery("");
+    } else {
+      setQuery(s.value);
+      setSortBy("relevance");
+    }
+  };
 
   const handleReportSold = useCallback(
     async (item: CatalogItem) => {
@@ -210,17 +323,22 @@ export function CatalogBrowser({
 
   const resetFilters = () => {
     setQuery("");
-    setSelectedShop("all");
+    setSelectedShop(lockedShop ?? "all");
     setSelectedCategory("all");
     setSelectedLocation("all");
     setSelectedSize("all");
     setAvailableOnly(false);
     setMaxPrice(highestPrice);
     setSortBy("newest");
+    setSuggestOpen(false);
   };
 
+  const shops = useMemo(() => facets.shops.map((s) => s.value), [facets.shops]);
+  const sizes = useMemo(() => facets.sizes.map((s) => s.value), [facets.sizes]);
+  const locations = useMemo(() => facets.locations.map((l) => l.value), [facets.locations]);
+
   const activeFilterCount =
-    (showShopFilter && selectedShop !== "all" ? 1 : 0) +
+    (showShopFilter && !lockedShop && selectedShop !== "all" ? 1 : 0) +
     (selectedLocation !== "all" ? 1 : 0) +
     (selectedSize !== "all" ? 1 : 0) +
     (availableOnly ? 1 : 0) +
@@ -234,7 +352,7 @@ export function CatalogBrowser({
   return (
     <div className="space-y-5">
       {/* Category Chip Rail */}
-      {categoryCounts.length > 1 && (
+      {facets.categories.length > 1 && (
         <div
           role="group"
           aria-label="Filter by category"
@@ -256,11 +374,11 @@ export function CatalogBrowser({
                 selectedCategory === "all" ? "text-accent-ink/80" : "text-ink-3"
               }`}
             >
-              {items.length}
+              {facets.totalCatalogCount}
             </span>
           </button>
 
-          {categoryCounts.map(([cat, count]) => {
+          {facets.categories.map(({ value: cat, count }) => {
             const meta = CATEGORY_META[cat];
             const Icon = meta.icon;
             const active = selectedCategory === cat;
@@ -291,11 +409,11 @@ export function CatalogBrowser({
         </div>
       )}
 
-      {/* Search, Sort & Mobile Filter Trigger */}
+      {/* Search with Autocomplete, Sort & Mobile Filter Trigger */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <div role="search" className="relative flex-1">
+        <div ref={searchBoxRef} role="search" className="relative flex-1">
           <label htmlFor="catalog-search" className="sr-only">
-            Search listings by title, brand, size, location, or shop
+            Search listings by title, brand, size, location, Amharic keyword, or shop
           </label>
           <Search
             aria-hidden="true"
@@ -305,21 +423,96 @@ export function CatalogBrowser({
             id="catalog-search"
             name="q"
             type="search"
+            role="combobox"
+            aria-expanded={suggestOpen && suggestions.length > 0}
+            aria-controls="search-suggestions-listbox"
+            aria-autocomplete="list"
             autoComplete="off"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search phones, jackets, shoes, sofas, or @shop…"
+            onFocus={() => setSuggestOpen(true)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSuggestOpen(true);
+              if (e.target.value.trim() && sortBy === "newest") {
+                setSortBy("relevance");
+              }
+            }}
+            onKeyDown={(e) => {
+              if (!suggestOpen || suggestions.length === 0) return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setActiveSuggestIdx((prev) => (prev + 1) % suggestions.length);
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setActiveSuggestIdx((prev) =>
+                  prev <= 0 ? suggestions.length - 1 : prev - 1
+                );
+              } else if (e.key === "Enter" && activeSuggestIdx >= 0) {
+                e.preventDefault();
+                const chosen = suggestions[activeSuggestIdx];
+                if (chosen) handleSelectSuggestion(chosen);
+              } else if (e.key === "Escape") {
+                setSuggestOpen(false);
+              }
+            }}
+            placeholder="Search phones, jackets, ጫማ, sofas, or @shop…"
             className="min-h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-11 text-sm text-ink placeholder:text-ink-3 focus:border-accent"
           />
           {query && (
             <button
               type="button"
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                setSuggestOpen(false);
+              }}
               aria-label="Clear search"
               className="absolute right-0 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-xl text-ink-3 transition-colors hover:text-ink"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
+          )}
+
+          {suggestOpen && suggestions.length > 0 && (
+            <ul
+              id="search-suggestions-listbox"
+              role="listbox"
+              className="absolute inset-x-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-card"
+            >
+              {suggestions.map((s, idx) => (
+                <li
+                  key={`${s.type}-${s.value}`}
+                  role="option"
+                  aria-selected={idx === activeSuggestIdx}
+                >
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleSelectSuggestion(s)}
+                    className={`flex min-h-11 w-full items-center justify-between gap-3 px-3.5 text-left text-sm transition-colors ${
+                      idx === activeSuggestIdx
+                        ? "bg-accent-soft text-accent"
+                        : "text-ink hover:bg-surface-2"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      {s.type === "shop" ? (
+                        <Store className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                      ) : s.type === "category" || s.type === "brand" ? (
+                        <Tag className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                      ) : (
+                        <Search className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                      )}
+                      <span className="truncate font-medium">{s.label}</span>
+                    </span>
+                    {s.meta && (
+                      <span className="shrink-0 text-xs text-ink-3 tabular-nums">
+                        {s.meta}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 
@@ -342,18 +535,20 @@ export function CatalogBrowser({
             <select
               id="catalog-sort"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              onChange={(e) => setSortBy(e.target.value as SortMode)}
               className="min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm font-medium text-ink focus:border-accent sm:w-auto"
             >
+              <option value="relevance">Sort: Best match</option>
               <option value="newest">Sort: Newest</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
+              <option value="popular">Sort: Most viewed</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
             </select>
           </div>
         </div>
       </div>
 
-      {/* Main Layout: Desktop Sticky Sidebar + Content Grid */}
+      {/* Main Layout: Desktop Sticky Sidebar + Server-Paginated Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_1fr] lg:items-start lg:gap-7">
         <aside
           aria-label="Filters"
@@ -361,7 +556,7 @@ export function CatalogBrowser({
         >
           <FilterPanel
             idPrefix="sidebar"
-            showShopFilter={showShopFilter}
+            showShopFilter={showShopFilter && !lockedShop}
             shops={shops}
             selectedShop={selectedShop}
             onShopChange={setSelectedShop}
@@ -383,12 +578,19 @@ export function CatalogBrowser({
 
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
-            <p aria-live="polite" className="tabular-nums">
-              Showing{" "}
-              <strong className="font-semibold text-ink">
-                {filteredItems.length}
-              </strong>{" "}
-              of {items.length} listing{items.length === 1 ? "" : "s"}
+            <p aria-live="polite" className="inline-flex items-center gap-2 tabular-nums">
+              <span>
+                Showing{" "}
+                <strong className="font-semibold text-ink">{items.length}</strong>{" "}
+                of <strong className="font-semibold text-ink">{total}</strong>{" "}
+                matching listing{total === 1 ? "" : "s"}
+              </span>
+              {isFetching && (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin text-accent"
+                  aria-label="Updating results…"
+                />
+              )}
             </p>
 
             {hasActiveFilters && (
@@ -403,7 +605,16 @@ export function CatalogBrowser({
             )}
           </div>
 
-          {filteredItems.length === 0 ? (
+          {fetchError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs font-medium text-danger"
+            >
+              {fetchError}
+            </div>
+          )}
+
+          {items.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
               <p className="font-display text-lg font-semibold text-ink">
                 No listings match these filters
@@ -421,17 +632,41 @@ export function CatalogBrowser({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
-              {filteredItems.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  item={item}
-                  isSold={Boolean(reportedSoldIds[item.id]) || item.status === "sold"}
-                  showShopLink={showShopFilter}
-                  onSelect={openItem}
-                />
-              ))}
-            </div>
+            <>
+              <div
+                className={`grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4 ${
+                  isFetching ? "opacity-65" : "opacity-100"
+                }`}
+              >
+                {items.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    isSold={Boolean(reportedSoldIds[item.id]) || item.status === "sold"}
+                    showShopLink={showShopFilter && !lockedShop}
+                    onSelect={openItem}
+                  />
+                ))}
+              </div>
+
+              {hasMore && (
+                <div className="flex justify-center pt-4">
+                  <button
+                    type="button"
+                    disabled={isLoadingMore}
+                    onClick={() => void handleLoadMore()}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-60 tabular-nums"
+                  >
+                    {isLoadingMore && (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    )}
+                    {isLoadingMore
+                      ? "Loading more…"
+                      : `Load more (${total - items.length} remaining)`}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -463,7 +698,7 @@ export function CatalogBrowser({
         <div className="flex-1 overflow-y-auto overscroll-contain p-4">
           <FilterPanel
             idPrefix="sheet"
-            showShopFilter={showShopFilter}
+            showShopFilter={showShopFilter && !lockedShop}
             shops={shops}
             selectedShop={selectedShop}
             onShopChange={setSelectedShop}
@@ -489,7 +724,7 @@ export function CatalogBrowser({
             onClick={() => setFilterSheetOpen(false)}
             className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover tabular-nums"
           >
-            Show {filteredItems.length} listing{filteredItems.length === 1 ? "" : "s"}
+            Show {total} listing{total === 1 ? "" : "s"}
           </button>
         </div>
       </Dialog>

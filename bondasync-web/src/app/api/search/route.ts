@@ -1,0 +1,54 @@
+import { NextResponse } from "next/server";
+import { searchCatalog, type SortMode } from "@/lib/search";
+
+export const dynamic = "force-dynamic";
+
+const ALLOWED_SORTS = new Set<SortMode>([
+  "relevance",
+  "newest",
+  "price_asc",
+  "price_desc",
+  "popular",
+]);
+
+function parseOptionalNumber(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : undefined;
+}
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const rawSort = searchParams.get("sort");
+    const sort =
+      rawSort && ALLOWED_SORTS.has(rawSort as SortMode)
+        ? (rawSort as SortMode)
+        : undefined;
+
+    const result = await searchCatalog({
+      q: searchParams.get("q") ?? undefined,
+      category: searchParams.get("category") ?? undefined,
+      shop: searchParams.get("shop") ?? undefined,
+      size: searchParams.get("size") ?? undefined,
+      location: searchParams.get("location") ?? undefined,
+      minPrice: parseOptionalNumber(searchParams.get("minPrice")),
+      maxPrice: parseOptionalNumber(searchParams.get("maxPrice")),
+      availableOnly:
+        searchParams.get("available") === "1" ||
+        searchParams.get("availableOnly") === "true",
+      sort,
+      cursor: parseOptionalNumber(searchParams.get("cursor")),
+      limit: parseOptionalNumber(searchParams.get("limit")),
+    });
+
+    return NextResponse.json(result, {
+      headers: {
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Search failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

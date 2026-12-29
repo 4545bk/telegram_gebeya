@@ -2,16 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { CatalogBrowser } from "@/components/CatalogBrowser";
+import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import { ShopHeaderActions } from "@/components/ShopClaimModal";
 import { ShopMobileActionBar } from "@/components/ShopMobileActionBar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { loadCatalog } from "@/lib/listings";
+import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
 
+const VALID_SORTS = new Set<SortMode>([
+  "relevance",
+  "newest",
+  "price_asc",
+  "price_desc",
+  "popular",
+]);
+
+function pickStr(val: string | string[] | undefined): string {
+  return Array.isArray(val) ? (val[0] ?? "") : (val ?? "");
+}
+
 interface ShopPageProps {
   params: Promise<{ shop: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({
@@ -53,16 +67,59 @@ export async function generateMetadata({
   };
 }
 
-export default async function ShopStorefrontPage({ params }: ShopPageProps) {
+export default async function ShopStorefrontPage({
+  params,
+  searchParams,
+}: ShopPageProps) {
   const { shop } = await params;
   const normalizedShop = decodeURIComponent(shop).toLowerCase();
+  const sp = await searchParams;
 
-  const { items: shopItems, shops } = await loadCatalog(normalizedShop);
-  const summary = shops[0];
+  const q = pickStr(sp.q).trim();
+  const category = pickStr(sp.category).trim().toLowerCase() || "all";
+  const size = pickStr(sp.size).trim() || "all";
+  const location = pickStr(sp.location).trim() || "all";
+  const rawMaxPrice = pickStr(sp.maxPrice);
+  const parsedMaxPrice = rawMaxPrice ? Number(rawMaxPrice) : Number.NaN;
+  const maxPrice = Number.isFinite(parsedMaxPrice) ? parsedMaxPrice : null;
+  const availableOnly =
+    pickStr(sp.available) === "1" || pickStr(sp.availableOnly) === "true";
+  const rawSort = pickStr(sp.sort) as SortMode;
+  const sort: SortMode = VALID_SORTS.has(rawSort)
+    ? rawSort
+    : q
+      ? "relevance"
+      : "newest";
 
-  if (shopItems.length === 0 || !summary) {
+  const initialSearch = await searchCatalog({
+    q: q || undefined,
+    category,
+    shop: normalizedShop,
+    size,
+    location,
+    maxPrice: maxPrice ?? undefined,
+    availableOnly,
+    sort,
+    cursor: 0,
+    limit: 24,
+  });
+
+  const summary = initialSearch.shops[0];
+
+  if (initialSearch.facets.totalCatalogCount === 0 || !summary) {
     notFound();
   }
+
+  const initialFilters: InitialFilterState = {
+    q,
+    category,
+    shop: normalizedShop,
+    size,
+    location,
+    maxPrice,
+    availableOnly,
+    sort,
+  };
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">
@@ -149,7 +206,12 @@ export default async function ShopStorefrontPage({ params }: ShopPageProps) {
         id="main-content"
         className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 md:pb-10"
       >
-        <CatalogBrowser items={shopItems} showShopFilter={false} />
+        <CatalogBrowser
+          initialSearch={initialSearch}
+          initialFilters={initialFilters}
+          showShopFilter={false}
+          lockedShop={normalizedShop}
+        />
       </main>
 
       <SiteFooter note="Storefront powered by Telegram Gebeya. Direct checkout happens with the merchant on Telegram." />
