@@ -1,0 +1,56 @@
+{
+  "name": "telegram_gebeya_products_search",
+  "collectionName": "products",
+  "database": "bondasync",
+  "mappings": {
+    "dynamic": false,
+    "fields": {
+      "title": {
+        "type": "string",
+        "analyzer": "lucene.standard",
+        "multi": {
+          "autocomplete": {
+            "type": "autocomplete",
+            "minGrams": 2,
+            "maxGrams": 12
+          }
+        }
+      },
+      "brand": {
+        "type": "string",
+        "analyzer": "lucene.standard"
+      },
+      "rawCaption": {
+        "type": "string",
+        "analyzer": "lucene.standard"
+      },
+      "category": {
+        "type": "token"
+      },
+      "subCategory": {
+        "type": "token"
+      },
+      "channel": {
+        "type": "token"
+      },
+      "location": {
+        "type": "stringFacet"
+      },
+      "size": {
+        "type": "token"
+      },
+      "status": {
+        "type": "token"
+      },
+      "archived": {
+        "type": "boolean"
+      },
+      "priceETB": {
+        "type": "number"
+      },
+      "postedAt": {
+        "type": "date"
+      }
+    }
+  }
+}

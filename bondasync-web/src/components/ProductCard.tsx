@@ -100,9 +100,16 @@ export function ProductCard({
 
       <div className="flex min-w-0 flex-1 flex-col sm:p-3.5">
         <div className="flex items-baseline justify-between gap-2">
-          <p className="truncate text-[15px] font-semibold text-ink tabular-nums sm:text-base">
-            {formatETB(item.priceETB)}
-          </p>
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <p className="truncate text-[15px] font-semibold text-ink tabular-nums sm:text-base">
+              {formatETB(item.priceETB)}
+            </p>
+            {item.priceDropPercent && item.previousPriceETB ? (
+              <span className="shrink-0 rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold tabular-nums">
+                -{item.priceDropPercent}%
+              </span>
+            ) : null}
+          </div>
           {item.size && (
             <span className="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-ink-2 tabular-nums">
               {item.size}

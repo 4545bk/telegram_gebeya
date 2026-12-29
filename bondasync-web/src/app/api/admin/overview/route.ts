@@ -19,7 +19,7 @@ export async function GET() {
       );
     }
 
-    const [shopDocs, productCounts, syncJobs, analytics7d] = await Promise.all([
+    const [shopDocs, productCounts, syncJobs, discoveredDocs, analytics7d] = await Promise.all([
       db
         .collection<{
           telegramHandle: string;
@@ -61,6 +61,19 @@ export async function GET() {
         .find({})
         .sort({ startedAt: -1 })
         .limit(10)
+        .toArray(),
+      db
+        .collection<{
+          channel: string;
+          name?: string;
+          subscribersRaw?: string | null;
+          commerceScore?: number;
+          commercePosts?: number;
+          totalPosts?: number;
+        }>("discovered_channels")
+        .find({})
+        .sort({ commerceScore: -1 })
+        .limit(20)
         .toArray(),
       getGlobalAnalyticsSummary(7),
     ]);
@@ -115,10 +128,23 @@ export async function GET() {
       errorCount: Array.isArray(j.errors) ? j.errors.length : 0,
     }));
 
+    const existingHandles = new Set(shops.map((s) => s.channel));
+    const discoveredChannels = discoveredDocs
+      .filter((d) => !existingHandles.has(d.channel.toLowerCase()))
+      .map((d) => ({
+        channel: d.channel.toLowerCase(),
+        name: d.name || `@${d.channel}`,
+        subscribersRaw: d.subscribersRaw ?? null,
+        commerceScore: d.commerceScore ?? 0,
+        commercePosts: d.commercePosts ?? 0,
+        totalPosts: d.totalPosts ?? 0,
+      }));
+
     return NextResponse.json({
       shops,
       pendingClaims,
       recentSyncJobs,
+      discoveredChannels,
       analytics7d,
     });
   } catch (error) {

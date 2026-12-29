@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { extractCandidateHandlesFromText } from "./discover";
 import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
 import {
   computeContentHash,
@@ -132,5 +133,20 @@ describe("Album merging & HTML helpers", () => {
       "https://cdn.example/1.jpg",
       "https://cdn.example/2.jpg",
     ]);
+  });
+});
+
+describe("Automated Ethiopian channel discovery", () => {
+  it("extracts public t.me and @channel handles while filtering bots and system links", () => {
+    const sample = [
+      "Follow our main shop https://t.me/AddisPhonesET and partner @BoleLaptops",
+      "Message @myhelper_bot or https://t.me/joinchat/abc or @admin",
+    ].join("\n");
+    const handles = extractCandidateHandlesFromText(sample);
+    expect(handles).toContain("addisphoneset");
+    expect(handles).toContain("bolelaptops");
+    expect(handles).not.toContain("myhelper_bot");
+    expect(handles).not.toContain("joinchat");
+    expect(handles).not.toContain("admin");
   });
 });

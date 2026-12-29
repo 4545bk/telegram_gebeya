@@ -11,6 +11,9 @@ interface TelegramHapticFeedback {
 
 interface TelegramWebApp {
   initData: string;
+  initDataUnsafe?: {
+    start_param?: string;
+  };
   colorScheme: "light" | "dark";
   themeParams: Record<string, string | undefined>;
   ready(): void;

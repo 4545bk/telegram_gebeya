@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Bookmark, Flame, ImageOff, Store } from "lucide-react";
+import { ArrowUpRight, Bookmark, Flame, ImageOff, Store, TrendingDown } from "lucide-react";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
 import { getCategoryLabel } from "@/lib/i18n";
 import { formatETB, formatPostDate, formatRecencyLabel } from "./categories";
 import { useLanguage } from "./LanguageProvider";
+import { RecentlyViewedRail } from "./RecentlyViewedRail";
 import { useWatchlist } from "./WatchlistProvider";
 
 interface HomeShowcaseProps {
   shops: ShopSummary[];
   freshDrops: CatalogItem[];
+  priceDrops?: CatalogItem[];
   totalCatalogCount: number;
   categoryCount: number;
 }
@@ -18,6 +20,7 @@ interface HomeShowcaseProps {
 export function HomeShowcase({
   shops,
   freshDrops,
+  priceDrops = [],
   totalCatalogCount,
   categoryCount,
 }: HomeShowcaseProps) {
@@ -64,6 +67,74 @@ export function HomeShowcase({
           </div>
         </dl>
       </section>
+
+      {/* Phase 2A: Recently Viewed (client localStorage, renders only when non-empty) */}
+      <RecentlyViewedRail />
+
+      {/* Phase 2A: Price Drops Rail (renders only when verified price drops exist) */}
+      {priceDrops.length > 0 && (
+        <section aria-labelledby="price-drops-heading" className="mb-8 sm:mb-10">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2
+              id="price-drops-heading"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold"
+            >
+              <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
+              {locale === "am" ? "ዋጋ የቀነሱ እቃዎች" : "Price drops"}
+            </h2>
+            <span className="text-xs text-ink-3 tabular-nums">
+              {priceDrops.length} deal{priceDrops.length === 1 ? "" : "s"}
+            </span>
+          </div>
+
+          <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+            {priceDrops.map((item) => (
+              <Link
+                key={item.id}
+                href={`/p/${encodeURIComponent(item.channel)}/${item.messageId}`}
+                className="group flex w-60 shrink-0 snap-start items-center gap-3 rounded-2xl border border-gold/30 bg-surface p-2.5 transition-shadow motion-safe:hover:shadow-card"
+              >
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+                  {item.images[0] ? (
+                    <img
+                      src={item.images[0]}
+                      alt={item.title}
+                      width={64}
+                      height={64}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-ink-3">
+                      <ImageOff className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold tabular-nums">
+                      -{item.priceDropPercent}%
+                    </span>
+                    {item.previousPriceETB && (
+                      <span className="truncate text-[11px] text-ink-3 line-through tabular-nums">
+                        {formatETB(item.previousPriceETB)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-sm font-bold text-ink tabular-nums">
+                    {formatETB(item.priceETB)}
+                  </p>
+                  <p className="truncate text-xs text-ink-2 group-hover:text-accent">
+                    {item.title}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* P13: Fresh Drops Today Rail */}
       {freshDrops.length > 0 && (

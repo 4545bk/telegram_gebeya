@@ -2,6 +2,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { Category, Condition, ListingStatus } from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
+import {
+  handleBotMessage,
+  handleInlineQuery,
+  type TelegramBotMessage,
+  type TelegramInlineQuery,
+} from "@/lib/telegram-bot";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +39,8 @@ interface TelegramWebhookUpdate {
   update_id?: number;
   channel_post?: TelegramChannelPost;
   edited_channel_post?: TelegramChannelPost;
+  inline_query?: TelegramInlineQuery;
+  message?: TelegramBotMessage;
 }
 
 const SOLD_REGEX = /sold\s*out|\bsold\b|ተሽጧል|ተሸጧል/i;
@@ -146,6 +154,12 @@ export async function GET() {
     endpoint: "/api/webhooks/telegram",
     secretConfigured: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET?.trim()),
     botTokenConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
+    capabilities: [
+      "channel_post",
+      "edited_channel_post",
+      "inline_query",
+      "commands (/start, /search, /alert, /alerts, /verify)",
+    ],
   });
 }
 
@@ -162,6 +176,24 @@ export async function POST(request: Request) {
     const update = (await request.json().catch(() => null)) as TelegramWebhookUpdate | null;
     if (!update || typeof update !== "object") {
       return NextResponse.json({ error: "Invalid update payload" }, { status: 400 });
+    }
+
+    if (update.inline_query) {
+      const res = await handleInlineQuery(update.inline_query);
+      return NextResponse.json({
+        ok: true,
+        action: "inline_query",
+        resultsCount: res.resultsCount,
+      });
+    }
+
+    if (update.message) {
+      const res = await handleBotMessage(update.message);
+      return NextResponse.json({
+        ok: true,
+        action: "bot_message",
+        command: res.command,
+      });
     }
 
     const isEdit = Boolean(update.edited_channel_post);

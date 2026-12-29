@@ -105,6 +105,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const isLandingView = !q && category === "all" && shop === "all";
   const freshDrops = isLandingView ? selectFreshDrops(initialSearch.items, 10) : [];
+  const priceDrops = isLandingView
+    ? initialSearch.items
+        .filter(
+          (item) =>
+            item.status === "available" &&
+            typeof item.priceDropPercent === "number" &&
+            item.priceDropPercent >= 3
+        )
+        .slice(0, 8)
+    : [];
 
   const initialFilters: InitialFilterState = {
     q,
@@ -133,6 +143,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <HomeShowcase
           shops={shops}
           freshDrops={freshDrops}
+          priceDrops={priceDrops}
           totalCatalogCount={facets.totalCatalogCount}
           categoryCount={categoryCount}
         />

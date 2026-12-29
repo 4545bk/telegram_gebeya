@@ -52,10 +52,20 @@ interface SyncJobRow {
   errorCount: number;
 }
 
+interface DiscoveredChannelRow {
+  channel: string;
+  name: string;
+  subscribersRaw: string | null;
+  commerceScore: number;
+  commercePosts: number;
+  totalPosts: number;
+}
+
 interface AdminOverview {
   shops: AdminShopRow[];
   pendingClaims: AdminShopRow[];
   recentSyncJobs: SyncJobRow[];
+  discoveredChannels?: DiscoveredChannelRow[];
   analytics7d: {
     shopViews: number;
     productViews: number;
@@ -630,6 +640,61 @@ export function AdminDashboardClient({
           </table>
         </div>
       </section>
+
+      {/* Discovered Channels Queue (from bun run discover) */}
+      {overview?.discoveredChannels && overview.discoveredChannels.length > 0 && (
+        <section className="mt-6 rounded-3xl border border-line bg-surface p-5">
+          <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <Plus className="h-4 w-4 text-accent" aria-hidden="true" />
+            Auto-discovered Ethiopian channels ({overview.discoveredChannels.length})
+          </h2>
+          <p className="mt-1 text-xs text-ink-2">
+            Public commerce channels discovered automatically from cross-links. Approve any
+            channel in 1 click to add it to the sync queue.
+          </p>
+          <ul className="mt-4 divide-y divide-line">
+            {overview.discoveredChannels.map((cand) => (
+              <li
+                key={cand.channel}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink" translate="no">
+                    @{cand.channel}{" "}
+                    <span className="font-normal text-ink-2">· {cand.name}</span>
+                  </p>
+                  <p className="text-ink-2 tabular-nums">
+                    Commerce score {cand.commerceScore}% ({cand.commercePosts}/
+                    {cand.totalPosts} posts)
+                    {cand.subscribersRaw ? ` · ${cand.subscribersRaw} subs` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={mutatingShop === cand.channel}
+                  onClick={async () => {
+                    setMutatingShop(cand.channel);
+                    try {
+                      await fetch("/api/admin/shops", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ channel: cand.channel }),
+                      });
+                      await fetchOverview();
+                    } finally {
+                      setMutatingShop(null);
+                    }
+                  }}
+                  className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add to sync
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Recent Sync Jobs Log */}
       <section className="mt-6 rounded-3xl border border-line bg-surface p-5">

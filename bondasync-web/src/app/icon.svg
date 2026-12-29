@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0E6B4E" />
+  <rect x="28" y="28" width="456" height="456" rx="88" stroke="#F6F4EF" stroke-opacity="0.18" stroke-width="6" />
+  <text
+    x="256"
+    y="314"
+    text-anchor="middle"
+    fill="#F6F4EF"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="224"
+    font-weight="700"
+    letter-spacing="-8"
+  >TG</text>
+</svg>

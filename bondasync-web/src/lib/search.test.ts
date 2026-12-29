@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import type { CatalogItem } from "./listings";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
@@ -8,6 +9,7 @@ import {
   parseViewsCount,
   scoreItem,
 } from "./search";
+import { parseAlertCommand } from "./telegram-bot";
 
 function makeItem(overrides: Partial<CatalogItem>): CatalogItem {
   return {
@@ -139,5 +141,32 @@ describe("Sliding-window IP rate limiter", () => {
 
     // After window passes, requests are allowed again
     expect(checkRateLimit(req, opts, t0 + 61_000).allowed).toBe(true);
+  });
+});
+
+describe("Telegram Bot commands & Mini App deep-links", () => {
+  it("parses /alert commands with optional max ETB budget", () => {
+    expect(parseAlertCommand("/alert iphone 13 75000")).toEqual({
+      keyword: "iphone 13",
+      maxPriceETB: 75000,
+    });
+    expect(parseAlertCommand("/alert ጫማ 4,000ETB")).toEqual({
+      keyword: "ጫማ",
+      maxPriceETB: 4000,
+    });
+    expect(parseAlertCommand("/alert velvet sofa")).toEqual({
+      keyword: "velvet sofa",
+      maxPriceETB: null,
+    });
+    expect(parseAlertCommand("/alert")).toBeNull();
+  });
+
+  it("resolves Telegram Mini App startapp deep-link params safely", () => {
+    expect(resolveTelegramStartParam("shop_binabonda")).toBe("/s/binabonda");
+    expect(resolveTelegramStartParam("p_thriftcartel_bonda_27057")).toBe(
+      "/p/thriftcartel_bonda/27057"
+    );
+    expect(resolveTelegramStartParam("cat_phones")).toBe("/?category=phones");
+    expect(resolveTelegramStartParam("invalid/../etc")).toBeNull();
   });
 });

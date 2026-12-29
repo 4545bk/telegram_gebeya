@@ -57,6 +57,7 @@ interface RawIngestRecord {
   color?: string | null;
   condition?: Condition;
   priceETB?: number | null;
+  priceHistory?: Array<{ priceETB: number; recordedAt?: string | Date }>;
   currency?: "ETB";
   phone?: string | null;
   location?: string | null;
@@ -83,6 +84,8 @@ export interface CatalogItem {
   color: string | null;
   condition: Condition;
   priceETB: number | null;
+  previousPriceETB?: number | null;
+  priceDropPercent?: number | null;
   currency: "ETB";
   phone: string | null;
   location: string | null;
@@ -271,6 +274,28 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
 
   const channel = raw.channel.toLowerCase();
 
+  let previousPriceETB: number | null = null;
+  let priceDropPercent: number | null = null;
+  if (
+    typeof priceETB === "number" &&
+    priceETB > 0 &&
+    Array.isArray(raw.priceHistory) &&
+    raw.priceHistory.length >= 2
+  ) {
+    const priorMax = raw.priceHistory
+      .slice(0, -1)
+      .map((pt) => pt.priceETB)
+      .filter((p): p is number => typeof p === "number" && Number.isFinite(p) && p > priceETB);
+    if (priorMax.length > 0) {
+      const highestPrior = Math.max(...priorMax);
+      const pct = Math.round(((highestPrior - priceETB) / highestPrior) * 100);
+      if (pct >= 3 && pct <= 80) {
+        previousPriceETB = highestPrior;
+        priceDropPercent = pct;
+      }
+    }
+  }
+
   return {
     id: `${channel}-${raw.messageId}`,
     channel,
@@ -290,6 +315,8 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     color: aiExtracted ? (raw.color ?? null) : null,
     condition: aiExtracted && raw.condition ? raw.condition : "unknown",
     priceETB,
+    previousPriceETB,
+    priceDropPercent,
     currency: "ETB",
     phone,
     location: aiExtracted ? (raw.location ?? null) : null,

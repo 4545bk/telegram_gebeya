@@ -134,6 +134,12 @@ export async function initMongoStore(): Promise<MongoStore | null> {
     syncJobs.createIndex({ startedAt: -1 }),
     db.collection("shop_stats_daily").createIndex({ channel: 1, date: 1 }, { unique: true }),
     db.collection("product_stats").createIndex({ channel: 1, messageId: 1 }, { unique: true }),
+    db.collection("buyer_alerts").createIndex({ active: 1, keywordLower: 1 }),
+    db.collection("alert_deliveries").createIndex(
+      { chatId: 1, channel: 1, messageId: 1 },
+      { unique: true }
+    ),
+    db.collection("discovered_channels").createIndex({ channel: 1 }, { unique: true }),
   ]);
 
   return {
@@ -379,4 +385,95 @@ export async function archiveStaleSoldProducts(
     }
   );
   return res.modifiedCount;
+}
+
+export async function dispatchBuyerAlertsForNewProduct(
+  store: MongoStore,
+  product: {
+    channel: string;
+    messageId: number;
+    title: string | null;
+    rawCaption: string;
+    priceETB: number | null;
+    status: ListingStatus;
+    postUrl: string;
+  }
+): Promise<number> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token || !token.includes(":") || product.status !== "available") {
+    return 0;
+  }
+
+  const haystack = `${product.title ?? ""} ${product.rawCaption}`.toLowerCase();
+  const alertsCol = store.db.collection<{
+    chatId: number;
+    keyword: string;
+    keywordLower: string;
+    maxPriceETB: number | null;
+    active: boolean;
+  }>("buyer_alerts");
+
+  const activeAlerts = await alertsCol.find({ active: true }).limit(500).toArray();
+  if (activeAlerts.length === 0) return 0;
+
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    "https://telegram-gebeya.vercel.app"
+  ).replace(/\/+$/, "");
+
+  const deliveriesCol = store.db.collection("alert_deliveries");
+  let sent = 0;
+
+  for (const alert of activeAlerts) {
+    if (!haystack.includes(alert.keywordLower)) continue;
+    if (
+      typeof alert.maxPriceETB === "number" &&
+      (product.priceETB === null || product.priceETB > alert.maxPriceETB)
+    ) {
+      continue;
+    }
+
+    const alreadySent = await deliveriesCol.findOne({
+      chatId: alert.chatId,
+      channel: product.channel,
+      messageId: product.messageId,
+    });
+    if (alreadySent) continue;
+
+    const priceText =
+      typeof product.priceETB === "number"
+        ? `${product.priceETB.toLocaleString("en-US")} ETB`
+        : "Price on request";
+    const webUrl = `${siteUrl}/p/${encodeURIComponent(product.channel)}/${product.messageId}`;
+
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: alert.chatId,
+          text: [
+            `🔔 Alert match for "${alert.keyword}"!`,
+            `🛍️ ${product.title ?? "New listing"}`,
+            `💰 ${priceText} · @${product.channel}`,
+            `🔗 ${webUrl}`,
+          ].join("\n"),
+        }),
+      });
+      if (res.ok) {
+        await deliveriesCol.insertOne({
+          chatId: alert.chatId,
+          channel: product.channel,
+          messageId: product.messageId,
+          keyword: alert.keyword,
+          sentAt: new Date(),
+        });
+        sent += 1;
+      }
+    } catch {
+      // Never let a notification failure interrupt ingestion
+    }
+  }
+
+  return sent;
 }

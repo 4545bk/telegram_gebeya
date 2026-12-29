@@ -44,6 +44,11 @@ export const metadata: Metadata = {
   title: "Telegram Gebeya — Search Every Ethiopian Telegram Shop",
   description:
     "Search phones, electronics, fashion, shoes, furniture, cosmetics, and cars synced automatically from public Ethiopian Telegram channels. Filter by price, category, size, and availability.",
+  appleWebApp: {
+    capable: true,
+    title: "TG Gebeya",
+    statusBarStyle: "default",
+  },
   openGraph: {
     title: "Telegram Gebeya — Search Every Ethiopian Telegram Shop",
     description:

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
+import { recordRecentlyViewed } from "@/lib/recently-viewed";
 import { haptic, openExternal } from "@/lib/telegram";
 import { trackEvent } from "@/lib/track-client";
 import { AnalyticsBeacon } from "./AnalyticsBeacon";
@@ -55,6 +56,10 @@ export function ProductDetailPageClient({
 
   const isSold = reportedSold || item.status === "sold";
   const recencyLabel = formatRecencyLabel(shop?.lastActiveAt ?? item.postedAt);
+
+  useEffect(() => {
+    recordRecentlyViewed(item);
+  }, [item]);
 
   const handleGalleryScroll = () => {
     const track = trackRef.current;
@@ -343,9 +348,21 @@ export function ProductDetailPageClient({
                   {item.title}
                 </h1>
 
-                <p className="mt-2.5 font-display text-3xl font-bold text-ink tabular-nums">
-                  {formatETB(item.priceETB)}
-                </p>
+                <div className="mt-2.5 flex flex-wrap items-baseline gap-2.5">
+                  <p className="font-display text-3xl font-bold text-ink tabular-nums">
+                    {formatETB(item.priceETB)}
+                  </p>
+                  {item.priceDropPercent && item.previousPriceETB ? (
+                    <>
+                      <span className="text-sm text-ink-3 line-through tabular-nums">
+                        {formatETB(item.previousPriceETB)}
+                      </span>
+                      <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
+                        Price drop -{item.priceDropPercent}%
+                      </span>
+                    </>
+                  ) : null}
+                </div>
               </div>
 
               {/* Desktop / Tablet Primary CTAs */}

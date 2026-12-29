@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { DEFAULT_CHANNELS } from "./channels";
 import {
   archiveStaleSoldProducts,
+  dispatchBuyerAlertsForNewProduct,
   getActiveShopHandles,
   getCoolingDownShopHandles,
   getExistingProductsMap,
@@ -728,7 +729,12 @@ function parseCliOptions() {
     ? Math.max(1, Math.min(5, Number.parseInt(backfillArg.slice("--backfill=".length), 10) || 1))
     : 1;
 
-  return { force, aiOnly, repollSold, cron, cliChannels, backfillPages };
+  const concurrencyArg = args.find((a) => a.startsWith("--concurrency="));
+  const concurrency = concurrencyArg
+    ? Math.max(1, Math.min(4, Number.parseInt(concurrencyArg.slice("--concurrency=".length), 10) || 1))
+    : 1;
+
+  return { force, aiOnly, repollSold, cron, cliChannels, backfillPages, concurrency };
 }
 
 async function resolveTargetChannels(
@@ -912,6 +918,7 @@ async function runSyncPass(
     aiOnly: boolean;
     cliChannels: string[] | null;
     backfillPages: number;
+    concurrency: number;
   }
 ): Promise<void> {
   const startedAt = new Date();
@@ -937,19 +944,19 @@ async function runSyncPass(
   const dbStatus = mongo ? "ON" : "OFF (local JSON)";
 
   console.log(
-    `Telegram Gebeya Ingest | Mode: ${tierMode} | AI: ${aiStatus} | R2: ${r2Status} | MongoDB: ${dbStatus} | Pages: ${options.backfillPages}${options.force ? " | FORCE" : ""}`
+    `Telegram Gebeya Ingest | Mode: ${tierMode} | AI: ${aiStatus} | R2: ${r2Status} | MongoDB: ${dbStatus} | Pages: ${options.backfillPages} | Workers: ${options.concurrency}${options.force ? " | FORCE" : ""}`
   );
   console.log(`Channels (${channels.length}): ${channels.join(", ")}\n`);
 
   const localCache = await loadLocalCache();
-  const summaries: ChannelSummary[] = [];
+  const summaries: ChannelSummary[] = new Array(channels.length);
   const webpStats: WebpStats = { uploadedCount: 0, totalBytes: 0 };
   const jobErrors: Array<{ channel: string; messageId?: number; error: string }> = [];
 
-  for (const channel of channels) {
+  const processChannel = async (channel: string): Promise<ChannelSummary> => {
     if (inactive.has(channel)) {
       console.log(`[skip] @${channel}: marked inactive/removed in MongoDB`);
-      summaries.push({
+      return {
         channel,
         pagesFetched: 0,
         totalPosts: 0,
@@ -964,13 +971,12 @@ async function runSyncPass(
         geminiParsed: 0,
         soldUpdated: 0,
         priceUpdates: 0,
-      });
-      continue;
+      };
     }
 
     if (!options.force && coolingDown.has(channel)) {
       console.log(`[cooldown] @${channel}: skipping temporarily due to prior failures`);
-      summaries.push({
+      return {
         channel,
         pagesFetched: 0,
         totalPosts: 0,
@@ -985,8 +991,7 @@ async function runSyncPass(
         geminiParsed: 0,
         soldUpdated: 0,
         priceUpdates: 0,
-      });
-      continue;
+      };
     }
 
     const scraped = await scrapeChannel(channel, options.backfillPages);
@@ -1003,7 +1008,7 @@ async function runSyncPass(
         );
       }
       jobErrors.push({ channel, error: scraped.httpError ?? "Scrape failed" });
-      summaries.push({
+      return {
         channel,
         pagesFetched: scraped.pagesFetched,
         totalPosts: 0,
@@ -1018,8 +1023,7 @@ async function runSyncPass(
         geminiParsed: 0,
         soldUpdated: 0,
         priceUpdates: 0,
-      });
-      continue;
+      };
     }
 
     const latestMessageId = scraped.posts[0]?.messageId ?? null;
@@ -1300,6 +1304,15 @@ async function runSyncPass(
             aiExtracted: true,
             isProduct: storedRecord.isProduct,
           });
+          await dispatchBuyerAlertsForNewProduct(mongo, {
+            channel: storedRecord.channel,
+            messageId: storedRecord.messageId,
+            title: storedRecord.title,
+            rawCaption: storedRecord.rawCaption,
+            priceETB: storedRecord.priceETB,
+            status: storedRecord.status,
+            postUrl: storedRecord.postUrl,
+          });
         }
 
         if (extractionMethod === "fast-path") fastPathParsed += 1;
@@ -1311,7 +1324,7 @@ async function runSyncPass(
       }
     }
 
-    summaries.push({
+    return {
       channel,
       pagesFetched: scraped.pagesFetched,
       totalPosts: scraped.totalPosts,
@@ -1326,8 +1339,25 @@ async function runSyncPass(
       geminiParsed,
       soldUpdated,
       priceUpdates,
-    });
-  }
+    };
+  };
+
+  // Bounded worker pool (default concurrency=1 keeps strict sequential behavior; --concurrency=2..4 scales to 1,000+ channels)
+  let nextIdx = 0;
+  const workerCount = Math.min(options.concurrency, channels.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async (_, workerIdx) => {
+      if (workerIdx > 0) await Bun.sleep(workerIdx * 350);
+      while (true) {
+        const idx = nextIdx;
+        nextIdx += 1;
+        if (idx >= channels.length) break;
+        const ch = channels[idx];
+        if (!ch) break;
+        summaries[idx] = await processChannel(ch);
+      }
+    })
+  );
 
   const snapshot = Array.from(localCache.values())
     .filter((item) => !inactive.has(item.channel))
