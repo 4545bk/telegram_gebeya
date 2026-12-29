@@ -1,7 +1,25 @@
-// Verified public Ethiopian Telegram commerce channels (35 active handles).
+// Verified public Ethiopian Telegram commerce channels (45 active handles across all verticals).
 // Accepted formats: "handle", "@handle", "https://t.me/handle", "https://t.me/s/handle"
 export const DEFAULT_CHANNELS: string[] = [
-  // Initial verified Addis Ababa shops
+  // Phones & Electronics
+  "gojogebeya",
+  "electronicsworld12",
+  "phoenixstore00",
+  "abmobileandlaptop",
+
+  // Furniture & Home
+  "sofacoverss",
+
+  // Cosmetics & Beauty
+  "hahuonlinecosmoshopping",
+  "jhcosmetics",
+
+  // Cars & Auto
+  "yikdemcarsales",
+  "httpsdmcar",
+  "abyssiniaauto",
+
+  // Fashion, Shoes & Thrift
   "nadibondaclothe",
   "mamithrift",
   "binabonda",
@@ -14,8 +32,6 @@ export const DEFAULT_CHANNELS: string[] = [
   "adeybonda",
   "nanibonda",
   "metibrand",
-
-  // Newly verified public channels
   "dayemond13",
   "classicbonda27",
   "iconicrental",
