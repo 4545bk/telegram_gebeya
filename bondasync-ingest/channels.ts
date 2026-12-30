@@ -1,4 +1,4 @@
-// Verified public Ethiopian Telegram channels (59 active handles across ALL sectors).
+// Verified public Ethiopian Telegram channels (81 active handles across ALL sectors).
 // Accepted formats: "handle", "@handle", "https://t.me/handle", "https://t.me/s/handle"
 export const DEFAULT_CHANNELS: string[] = [
   // Jobs & Vacancies
@@ -25,11 +25,18 @@ export const DEFAULT_CHANNELS: string[] = [
   "gdgaddis",
   "eventsethiopia",
 
-  // Phones & Electronics
+  // Books & Stationery
+  "derasiwbookstore",
+
+  // Phones, Computers & Electronics
   "gojogebeya",
   "electronicsworld12",
   "phoenixstore00",
   "abmobileandlaptop",
+  "bkcomputers",
+  "abyssiniashop",
+  "phones_and_laptops",
+  "abstore11",
 
   // Furniture & Home
   "sofacoverss",
@@ -42,8 +49,11 @@ export const DEFAULT_CHANNELS: string[] = [
   "yikdemcarsales",
   "httpsdmcar",
   "abyssiniaauto",
+  "rideaddis",
+  "car_for_sale_in_addis",
+  "cars1sales",
 
-  // Fashion, Shoes & Thrift
+  // Fashion, Clothing, Bags, Shoes & Thrift
   "nadibondaclothe",
   "mamithrift",
   "binabonda",
@@ -79,4 +89,18 @@ export const DEFAULT_CHANNELS: string[] = [
   "bonda2112",
   "closetglow7",
   "bamisbonda",
+  "hakufashion",
+  "unoclothstore",
+  "fikerstyle1",
+  "sultanclothingstore",
+  "fridayfashionsouq",
+  "ameliamensfashion",
+  "onlineshopingsador",
+  "monlineshopping7",
+  "candyshop444",
+  "elutifashion1",
+  "chco16",
+  "md413b",
+  "josiebonda",
+  "shineaddisababa",
 ];
