@@ -301,7 +301,7 @@ export function ProductDetailPageClient({
 
       <main
         id="main-content"
-        className="mx-auto max-w-[1480px] px-3 pb-24 pt-3 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
+        className="ios-enter mx-auto max-w-[1480px] px-3 pb-24 pt-3 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
       >
         {/* ================= MOBILE AMAZON PRODUCT LAYOUT (< 640px) ================= */}
         <div className="sm:hidden">

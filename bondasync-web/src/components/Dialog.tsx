@@ -104,7 +104,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--overlay)] backdrop-blur-[2px] md:items-center md:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--overlay)] backdrop-blur-[3px] motion-safe:animate-[ios-backdrop-in_180ms_ease-out] md:items-center md:p-6"
       onClick={onClose}
     >
       <div
@@ -114,7 +114,7 @@ export function Dialog({
         aria-labelledby={labelledBy}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface text-ink shadow-card outline-none motion-safe:animate-[sheet-in_220ms_cubic-bezier(.2,.8,.2,1)] md:max-h-[88vh] md:rounded-2xl ${
+        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface text-ink shadow-card outline-none motion-safe:animate-[sheet-in_320ms_cubic-bezier(0.22,1,0.36,1)] md:max-h-[88vh] md:rounded-2xl ${
           size === "lg" ? "md:max-w-4xl" : "md:max-w-md"
         }`}
       >

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Noto_Sans_Ethiopic, Plus_Jakarta_Sans } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
 import { MobileTabBar } from "@/components/MobileTabBar";
+import { NavigationProgressBar } from "@/components/NavigationProgressBar";
 import { TelegramBridge } from "@/components/TelegramBridge";
 import "./globals.css";
 
@@ -82,6 +83,7 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
+        <NavigationProgressBar />
         <TelegramBridge />
         <AppProviders>
           {children}

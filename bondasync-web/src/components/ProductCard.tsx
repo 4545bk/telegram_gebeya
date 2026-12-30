@@ -46,7 +46,7 @@ export function ProductCard({
     .join(" | ");
 
   return (
-    <article className="group relative flex min-w-0 flex-col bg-surface">
+    <article className="group relative flex min-w-0 flex-col bg-surface transition-transform duration-150 ease-out active:scale-[0.985]">
       {/* Photo container: Amazon 3:4 on phones, crisp Alibaba/Amazon rounded-lg */}
       <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-surface-2 sm:aspect-square sm:rounded-xl">
         {cover && !imgFailed ? (
@@ -114,10 +114,10 @@ export function ProductCard({
           }}
           aria-pressed={saved}
           aria-label={`${saved ? t("savedItem") : t("saveItem")}: ${item.title}`}
-          className="absolute bottom-2 left-2 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface transition-colors hover:border-line-strong sm:bottom-auto sm:left-auto sm:right-2 sm:top-2"
+          className="ios-press absolute bottom-2 left-2 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface transition-colors hover:border-line-strong sm:bottom-auto sm:left-auto sm:right-2 sm:top-2"
         >
           <Bookmark
-            className={`h-5 w-5 ${saved ? "fill-accent text-accent" : "text-ink"}`}
+            className={`h-5 w-5 ${saved ? "ios-pop fill-accent text-accent" : "text-ink"}`}
             aria-hidden="true"
           />
         </button>

@@ -28,7 +28,7 @@ export function MobileTabBar() {
           key={href}
           href={href}
           aria-current={path === href ? "page" : undefined}
-          className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-ink-2 aria-[current=page]:font-semibold aria-[current=page]:text-accent"
+          className="ios-press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-ink-2 transition-colors aria-[current=page]:font-semibold aria-[current=page]:text-accent"
         >
           <Icon className="h-5 w-5" aria-hidden="true" />
           <span>{label}</span>

@@ -97,10 +97,14 @@ export function CatalogBrowser({
   }, []);
 
   const isFirstRender = useRef(true);
+  const prevQueryRef = useRef(initialFilters.q);
   const searchAbortRef = useRef<AbortController | null>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
+  const clientQueryCacheRef = useRef<Map<string, { ts: number; data: SearchResponse }>>(
+    new Map()
+  );
 
   const PAGE_SIZE = 24;
 
@@ -184,7 +188,17 @@ export function CatalogBrowser({
     ]
   );
 
-  // Trigger server-side ranked search whenever filters or page change
+  // Seed client LRU cache on initial mount so returning to Page 1 / initial filters is 0ms instant
+  useEffect(() => {
+    const initialKey = buildApiQueryString(initialSearch.page ?? initialFilters.page ?? 1);
+    clientQueryCacheRef.current.set(initialKey, {
+      ts: Date.now(),
+      data: initialSearch,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Trigger server-side ranked search whenever filters or page change (0ms on cache hit!)
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -192,6 +206,28 @@ export function CatalogBrowser({
     }
 
     syncUrlParams(page);
+
+    const qs = buildApiQueryString(page);
+    const cache = clientQueryCacheRef.current;
+    const cachedHit = cache.get(qs);
+    const now = Date.now();
+    if (cachedHit && now - cachedHit.ts < 90_000) {
+      searchAbortRef.current?.abort();
+      setIsFetching(false);
+      setFetchError(null);
+      setItems(cachedHit.data.items);
+      setTotal(cachedHit.data.total);
+      setTotalPages(cachedHit.data.totalPages);
+      if (cachedHit.data.page !== page) setPage(cachedHit.data.page);
+      setFacets(cachedHit.data.facets);
+      prevQueryRef.current = query;
+      return;
+    }
+
+    // Zero debounce for filter/page clicks; crisp 120ms debounce only when typing in search box
+    const queryChanged = prevQueryRef.current !== query;
+    prevQueryRef.current = query;
+    const delayMs = queryChanged ? 120 : 0;
 
     const timer = setTimeout(async () => {
       searchAbortRef.current?.abort();
@@ -201,11 +237,16 @@ export function CatalogBrowser({
       setIsFetching(true);
       setFetchError(null);
       try {
-        const res = await fetch(`/api/search?${buildApiQueryString(page)}`, {
+        const res = await fetch(`/api/search?${qs}`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(`Search returned HTTP ${res.status}`);
         const data = (await res.json()) as SearchResponse;
+        cache.set(qs, { ts: Date.now(), data });
+        if (cache.size > 40) {
+          const oldest = cache.keys().next().value;
+          if (oldest) cache.delete(oldest);
+        }
         setItems(data.items);
         setTotal(data.total);
         setTotalPages(data.totalPages);
@@ -220,10 +261,36 @@ export function CatalogBrowser({
           setIsFetching(false);
         }
       }
-    }, 180);
+    }, delayMs);
 
     return () => clearTimeout(timer);
-  }, [buildApiQueryString, syncUrlParams, page]);
+  }, [buildApiQueryString, syncUrlParams, page, query]);
+
+  // Silent background prefetch of Next Page so clicking Next / Page N+1 flips in 0ms!
+  useEffect(() => {
+    if (isFetching || page >= totalPages) return;
+    const nextQs = buildApiQueryString(page + 1);
+    const cache = clientQueryCacheRef.current;
+    const existing = cache.get(nextQs);
+    if (existing && Date.now() - existing.ts < 90_000) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(`/api/search?${nextQs}`, { signal: controller.signal })
+        .then((res) => (res.ok ? (res.json() as Promise<SearchResponse>) : null))
+        .then((data) => {
+          if (data) {
+            cache.set(nextQs, { ts: Date.now(), data });
+          }
+        })
+        .catch(() => undefined);
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [buildApiQueryString, isFetching, page, totalPages]);
 
   // Autocomplete suggestions fetch
   useEffect(() => {
@@ -446,7 +513,7 @@ export function CatalogBrowser({
   ];
 
   const chipBase =
-    "flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors";
+    "ios-press flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors";
   const chipOff = "border-line-strong bg-surface text-ink";
   const chipOn = "border-accent bg-accent-soft text-ink ring-1 ring-accent";
 
