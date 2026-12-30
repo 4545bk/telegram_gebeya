@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
+import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
 import { detectConciergeIntent } from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
@@ -25,7 +26,9 @@ import {
   parseViewsCount,
   scoreItem,
 } from "./search";
+import { cosineSimilarity, scoreSemanticIntent } from "./semantic";
 import { parseAlertCommand } from "./telegram-bot";
+import { computeChannelTrustScore, detectSuspiciousListing } from "./trust";
 
 function makeItem(overrides: Partial<CatalogItem>): CatalogItem {
   return {
@@ -357,5 +360,61 @@ describe("Fast Negotiation Offers & Buyer Contact Deep-Links (P49-P50)", () => {
 
     expect(buildBuyerContactLink("@dawit_addis")).toBe("https://t.me/dawit_addis");
     expect(buildBuyerContactLink("0911 22 33 44")).toBe("tel:0911223344");
+  });
+});
+
+describe("Trust Engine, Semantic Search & Multi-Region Cache (P54-P56)", () => {
+  it("computes 0-100 channel trust scores and flags scam/bait listings", () => {
+    const cleanItems = Array.from({ length: 12 }, (_, idx) =>
+      makeItem({ id: `ok-${idx}`, phone: "+251911223344", location: "Bole" })
+    );
+    const highTrust = computeChannelTrustScore({
+      claimed: true,
+      botConnected: true,
+      totalCount: 12,
+      availableCount: 10,
+      lastActiveAt: new Date("2026-12-29T10:00:00.000Z").toISOString(),
+      items: cleanItems,
+      nowMs: Date.parse("2026-12-30T10:00:00.000Z"),
+    });
+    expect(highTrust.trustScore).toBeGreaterThanOrEqual(85);
+    expect(highTrust.trustTier).toBe("high");
+
+    const scamItem = makeItem({
+      title: "Guaranteed profit crypto doubler",
+      rawCaption: "Send deposit first for 1xbet vip signal",
+      category: "other",
+    });
+    expect(detectSuspiciousListing(scamItem)).toBe("prohibited_or_scam_keywords");
+
+    const baitPhone = makeItem({
+      title: "iPhone 15 Pro Max",
+      category: "phones",
+      priceETB: 10,
+    });
+    expect(detectSuspiciousListing(baitPhone)).toBe("suspicious_bait_price");
+  });
+
+  it("scores conceptual Ethiopian queries semantically and calculates cosine similarity", () => {
+    const perfume = makeItem({
+      title: "Dior Sauvage Perfume 100ml",
+      category: "cosmetics",
+      rawCaption: "Original fragrance sealed box",
+    });
+    const boost = scoreSemanticIntent(perfume, "gift for mom birthday");
+    expect(boost).toBeGreaterThanOrEqual(18);
+
+    expect(cosineSimilarity([1, 0, 0], [1, 0, 0])).toBeCloseTo(1, 5);
+    expect(cosineSimilarity([1, 0], [0, 1])).toBeCloseTo(0, 5);
+  });
+
+  it("stores and retrieves JSON cleanly via the multi-region cache adapter", async () => {
+    clearMemoryCache();
+    await setCachedJson("test:phase6a", { ok: true, count: 42 }, 30);
+    const hit = await getCachedJson<{ ok: boolean; count: number }>("test:phase6a");
+    expect(hit).toEqual({ ok: true, count: 42 });
+    clearMemoryCache();
+    const miss = await getCachedJson("test:phase6a");
+    expect(miss).toBeNull();
   });
 });

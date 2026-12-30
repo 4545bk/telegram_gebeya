@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Send,
   Share2,
+  ShieldCheck,
   Sparkles,
   Store,
   ZoomIn,
@@ -605,6 +606,12 @@ export function ProductDetailPageClient({
                       >
                         {shop?.claimed ? t("sellerVerified") : t("sellerAutoSynced")}
                       </span>
+                      {typeof shop?.trustScore === "number" && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink tabular-nums">
+                          <ShieldCheck className="h-3 w-3 text-accent" aria-hidden="true" />
+                          {shop.trustScore}/100
+                        </span>
+                      )}
                       {recencyLabel && (
                         <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-2">
                           {recencyLabel}

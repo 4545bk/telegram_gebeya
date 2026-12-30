@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
 import { getMongoDb } from "./mongo";
 import { annotateMarketDeals } from "./price-intel";
 import { readLocalOverrides } from "./store-actions";
+import { computeChannelTrustScore, type TrustTier } from "./trust";
 
 export const POST_TYPES = [
   "product",
@@ -148,6 +150,9 @@ export interface ShopSummary {
   minPriceETB: number | null;
   maxPriceETB: number | null;
   previewImage: string | null;
+  trustScore?: number;
+  trustTier?: TrustTier;
+  trustLabel?: string;
 }
 
 export interface CatalogLoadResult {
@@ -413,6 +418,15 @@ export function buildShopSummaries(
         return Number.isFinite(ts) && ts > best ? ts : best;
       }, 0);
       const meta = shopMetaMap?.get(channel);
+      const lastActiveAt = latestMs > 0 ? new Date(latestMs).toISOString() : null;
+      const trust = computeChannelTrustScore({
+        claimed: meta?.claimed === true,
+        botConnected: meta?.botConnected === true,
+        totalCount: shopItems.length,
+        availableCount,
+        lastActiveAt,
+        items: shopItems,
+      });
 
       return {
         channel,
@@ -426,13 +440,16 @@ export function buildShopSummaries(
         claimed: meta?.claimed === true,
         featured: meta?.featured === true,
         botConnected: meta?.botConnected === true,
-        lastActiveAt: latestMs > 0 ? new Date(latestMs).toISOString() : null,
+        lastActiveAt,
         totalCount: shopItems.length,
         availableCount,
         soldCount: shopItems.length - availableCount,
         minPriceETB: prices.length > 0 ? Math.min(...prices) : null,
         maxPriceETB: prices.length > 0 ? Math.max(...prices) : null,
         previewImage,
+        trustScore: trust.trustScore,
+        trustTier: trust.trustTier,
+        trustLabel: trust.trustLabel,
       };
     })
     .sort(
@@ -461,6 +478,7 @@ function getCatalogCache() {
 
 export function invalidateCatalogCache(): void {
   globalThis.__tgCatalogCache?.clear();
+  clearMemoryCache();
 }
 
 export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadResult> {
@@ -470,6 +488,15 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now() && !cached.data.dbError) {
     return cached.data;
+  }
+
+  const distributedHit = await getCachedJson<CatalogLoadResult>(`catalog:v1:${cacheKey}`);
+  if (distributedHit && !distributedHit.dbError) {
+    cache.set(cacheKey, {
+      expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+      data: distributedHit,
+    });
+    return distributedHit;
   }
 
   let db = null;
@@ -551,6 +578,7 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
         data: result,
       });
+      void setCachedJson(`catalog:v1:${cacheKey}`, result, 30);
       return result;
     } catch (error) {
       dbError = error instanceof Error ? error.message : "Database query failed";

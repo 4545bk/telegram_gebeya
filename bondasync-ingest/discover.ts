@@ -11,6 +11,71 @@ const USER_AGENT =
 const COMMERCE_REGEX =
   /\d{3,}|birr|br\b|etb|ብር|price|ዋጋ|size|sold|ተሽጧል|iphone|samsung|sofa|toyota|bonda|thrift/i;
 
+const SPAM_BLOCK_REGEX =
+  /\b(?:1xbet|betking|betway|habeshabet|vamosbet|casino|aviator|jackpot|betting\s*tips?|fixed\s*match|forex\s*signal|usdt\s*pump|guaranteed\s*profit|double\s*your\s*money|adult\s*18\+|xxx|porn|nude|escort)\b/i;
+
+const SECTOR_PATTERNS: Array<{
+  sector:
+    | "job"
+    | "opportunity"
+    | "real_estate"
+    | "fitness"
+    | "service"
+    | "event"
+    | "education"
+    | "product";
+  pattern: RegExp;
+  requiresPhotos: boolean;
+}> = [
+  {
+    sector: "job",
+    pattern:
+      /\b(?:vacancy|vacancies|hiring|job\s*opening|career|careers|salary|apply\s*now|full[\s-]?time|part[\s-]?time|remote\s*job)\b|ስራ|ቅጥር|ክፍት\s*የስራ/i,
+    requiresPhotos: false,
+  },
+  {
+    sector: "opportunity",
+    pattern:
+      /\b(?:scholarship|fellowship|grant|internship|fully\s*funded|bootcamp|youth\s*opportunity|exchange\s*program)\b|ስኮላርሺፕ|ነፃ\s*ትምህርት/i,
+    requiresPhotos: false,
+  },
+  {
+    sector: "real_estate",
+    pattern:
+      /\b(?:apartment|condominium|villa|real\s*estate|for\s*rent|for\s*sale|bedroom|studio\s*for\s*rent|house\s*rent)\b|የሚከራይ|አፓርታማ|ቤት\s*ኪራይ/i,
+    requiresPhotos: false,
+  },
+  {
+    sector: "fitness",
+    pattern:
+      /\b(?:gym|fitness|workout|crossfit|pilates|personal\s*trainer|aerobics|bodybuilding)\b|ጂም|ስፖርት/i,
+    requiresPhotos: false,
+  },
+  {
+    sector: "event",
+    pattern:
+      /\b(?:concert|festival|ticket|tickets|expo|conference|bazaar|live\s*show|meetup)\b|ኮንሰርት|ቲኬት/i,
+    requiresPhotos: false,
+  },
+  {
+    sector: "education",
+    pattern:
+      /\b(?:course|training|tutorial|ielts|toefl|sat\s*prep|coding\s*class|certificate\s*program)\b|ኮርስ|ስልጠና/i,
+    requiresPhotos: false,
+  },
+  {
+    sector: "service",
+    pattern:
+      /\b(?:plumbing|electrician|cleaning\s*service|repair\s*service|catering|photography|delivery\s*service|car\s*rental)\b|አገልግሎት|ጥገና/i,
+    requiresPhotos: false,
+  },
+  {
+    sector: "product",
+    pattern: COMMERCE_REGEX,
+    requiresPhotos: true,
+  },
+];
+
 const IGNORED_HANDLES = new Set([
   "share",
   "addstickers",
@@ -26,17 +91,134 @@ const IGNORED_HANDLES = new Set([
   "channel",
 ]);
 
+export type DiscoveredSector =
+  | "product"
+  | "job"
+  | "opportunity"
+  | "real_estate"
+  | "fitness"
+  | "service"
+  | "event"
+  | "education";
+
 export interface DiscoveredChannelCandidate {
   channel: string;
   name: string;
   bio: string | null;
   subscribersRaw: string | null;
+  sector: DiscoveredSector;
+  qualityScore: number;
   totalPosts: number;
   photoPosts: number;
   commercePosts: number;
   commerceScore: number;
   discoveredFrom: string[];
   discoveredAt: string;
+}
+
+export interface ChannelClassificationResult {
+  accepted: boolean;
+  sector: DiscoveredSector;
+  qualityScore: number;
+  relevantPosts: number;
+  rejectedReason: string | null;
+}
+
+export function classifyDiscoveredChannel(input: {
+  channel: string;
+  name: string;
+  bio: string | null;
+  captions: string[];
+  totalPosts: number;
+  photoPosts: number;
+}): ChannelClassificationResult {
+  const headerBlob = `${input.channel} ${input.name} ${input.bio ?? ""}`;
+  if (SPAM_BLOCK_REGEX.test(headerBlob)) {
+    return {
+      accepted: false,
+      sector: "product",
+      qualityScore: 0,
+      relevantPosts: 0,
+      rejectedReason: "spam_or_prohibited",
+    };
+  }
+
+  let spamCaptions = 0;
+  for (const cap of input.captions) {
+    if (SPAM_BLOCK_REGEX.test(cap)) spamCaptions += 1;
+  }
+  if (input.totalPosts > 0 && spamCaptions / input.totalPosts >= 0.2) {
+    return {
+      accepted: false,
+      sector: "product",
+      qualityScore: 0,
+      relevantPosts: 0,
+      rejectedReason: "spam_captions",
+    };
+  }
+
+  if (input.totalPosts < 3) {
+    return {
+      accepted: false,
+      sector: "product",
+      qualityScore: 0,
+      relevantPosts: 0,
+      rejectedReason: "too_few_posts",
+    };
+  }
+
+  let bestSector: DiscoveredSector = "product";
+  let bestScore = 0;
+  let bestHits = 0;
+  let bestRequiresPhotos = true;
+
+  for (const rule of SECTOR_PATTERNS) {
+    const headerBonus = rule.pattern.test(headerBlob) ? 2 : 0;
+    let hits = 0;
+    for (const cap of input.captions) {
+      if (cap.trim().length > 0 && rule.pattern.test(cap)) {
+        hits += 1;
+      }
+    }
+    const weighted = hits + headerBonus;
+    if (weighted > bestScore) {
+      bestScore = weighted;
+      bestSector = rule.sector;
+      bestHits = hits;
+      bestRequiresPhotos = rule.requiresPhotos;
+    }
+  }
+
+  if (bestRequiresPhotos && input.photoPosts < 3) {
+    return {
+      accepted: false,
+      sector: bestSector,
+      qualityScore: 0,
+      relevantPosts: bestHits,
+      rejectedReason: "insufficient_photos",
+    };
+  }
+
+  const ratioPct = Math.round((bestHits / input.totalPosts) * 100);
+  const qualityScore = Math.min(100, ratioPct + (bestScore > bestHits ? 12 : 0));
+
+  if (bestHits < 2 || qualityScore < 20) {
+    return {
+      accepted: false,
+      sector: bestSector,
+      qualityScore,
+      relevantPosts: bestHits,
+      rejectedReason: "low_relevance",
+    };
+  }
+
+  return {
+    accepted: true,
+    sector: bestSector,
+    qualityScore,
+    relevantPosts: bestHits,
+    rejectedReason: null,
+  };
 }
 
 export function extractCandidateHandlesFromText(text: string): string[] {
@@ -60,10 +242,11 @@ function isPlausibleChannelHandle(handle: string): boolean {
   if (!/^[a-z][a-z0-9_]{3,47}$/.test(handle)) return false;
   if (IGNORED_HANDLES.has(handle)) return false;
   if (handle.endsWith("bot") || handle.endsWith("_bot")) return false;
+  if (SPAM_BLOCK_REGEX.test(handle)) return false;
   return true;
 }
 
-async function probePublicCommerceChannel(
+async function probePublicChannel(
   channel: string,
   discoveredFrom: string[]
 ): Promise<DiscoveredChannelCandidate | null> {
@@ -86,7 +269,7 @@ async function probePublicCommerceChannel(
 
   let totalPosts = 0;
   let photoPosts = 0;
-  let commercePosts = 0;
+  const captions: string[] = [];
 
   $(".tgme_widget_message[data-post]").each((_, el) => {
     totalPosts += 1;
@@ -94,27 +277,33 @@ async function probePublicCommerceChannel(
     const hasPhoto = $msg.find(".tgme_widget_message_photo_wrap").length > 0;
     const text = $msg.find(".tgme_widget_message_text").first().text().trim();
     if (hasPhoto) photoPosts += 1;
-    if (hasPhoto && text.length > 0 && COMMERCE_REGEX.test(text)) {
-      commercePosts += 1;
-    }
+    captions.push(text);
   });
 
-  if (totalPosts < 3 || photoPosts < 3 || commercePosts < 2) {
+  const classified = classifyDiscoveredChannel({
+    channel,
+    name,
+    bio,
+    captions,
+    totalPosts,
+    photoPosts,
+  });
+
+  if (!classified.accepted) {
     return null;
   }
-
-  const commerceScore = Math.round((commercePosts / totalPosts) * 100);
-  if (commerceScore < 20) return null;
 
   return {
     channel,
     name,
     bio,
     subscribersRaw,
+    sector: classified.sector,
+    qualityScore: classified.qualityScore,
     totalPosts,
     photoPosts,
-    commercePosts,
-    commerceScore,
+    commercePosts: classified.relevantPosts,
+    commerceScore: classified.qualityScore,
     discoveredFrom: discoveredFrom.slice(0, 5),
     discoveredAt: new Date().toISOString(),
   };
@@ -176,11 +365,11 @@ async function main() {
     const verified: DiscoveredChannelCandidate[] = [];
     for (const [handle, sources] of toProbe) {
       try {
-        const result = await probePublicCommerceChannel(handle, Array.from(sources));
+        const result = await probePublicChannel(handle, Array.from(sources));
         if (result) {
           verified.push(result);
           console.log(
-            `  [+] @${result.channel} (${result.name}) | commerce=${result.commerceScore}% (${result.commercePosts}/${result.totalPosts}) | subs=${result.subscribersRaw ?? "?"}`
+            `  [+] @${result.channel} [${result.sector}] (${result.name}) | quality=${result.qualityScore}% (${result.commercePosts}/${result.totalPosts}) | subs=${result.subscribersRaw ?? "?"}`
           );
           if (mongo) {
             await mongo.db.collection("discovered_channels").updateOne(
@@ -200,7 +389,7 @@ async function main() {
     await mkdir(dirname(outPath), { recursive: true });
     await Bun.write(outPath, JSON.stringify(verified, null, 2));
     console.log(
-      `[discover] Done. Verified ${verified.length} new public commerce channel(s) -> ${outPath}`
+      `[discover] Done. Verified ${verified.length} multi-sector Ethiopian channel(s) -> ${outPath}`
     );
   } finally {
     if (mongo) await mongo.close();

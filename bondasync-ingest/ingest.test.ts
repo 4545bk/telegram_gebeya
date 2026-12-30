@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { extractCandidateHandlesFromText } from "./discover";
+import {
+  classifyDiscoveredChannel,
+  extractCandidateHandlesFromText,
+} from "./discover";
 import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
 import {
   classifyChannelTier,
@@ -194,6 +197,35 @@ describe("Automated Ethiopian channel discovery", () => {
     expect(handles).not.toContain("myhelper_bot");
     expect(handles).not.toContain("joinchat");
     expect(handles).not.toContain("admin");
+  });
+
+  it("classifies text-first job channels and rejects betting/scam channels (P53)", () => {
+    const jobResult = classifyDiscoveredChannel({
+      channel: "addisdevjobs",
+      name: "Addis Tech Vacancies",
+      bio: "Daily remote & Addis Ababa software engineering jobs",
+      captions: [
+        "Vacancy: Senior React Developer. Salary: 70,000 ETB. Full-time.",
+        "Hiring: Backend Node.js Engineer. Apply now! Deadline Jan 20.",
+        "Job opening: Product Designer in Bole. Competitive salary.",
+      ],
+      totalPosts: 3,
+      photoPosts: 0,
+    });
+    expect(jobResult.accepted).toBe(true);
+    expect(jobResult.sector).toBe("job");
+    expect(jobResult.qualityScore).toBeGreaterThanOrEqual(60);
+
+    const spamResult = classifyDiscoveredChannel({
+      channel: "addis1xbettips",
+      name: "1xbet Aviator Jackpot VIP",
+      bio: "Guaranteed profit fixed match betting tips",
+      captions: ["Join 1xbet now for 200% bonus", "Aviator jackpot signal"],
+      totalPosts: 5,
+      photoPosts: 5,
+    });
+    expect(spamResult.accepted).toBe(false);
+    expect(spamResult.rejectedReason).toBe("spam_or_prohibited");
   });
 });
 

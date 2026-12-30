@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, MapPin, Megaphone, Phone, Truck, Zap } from "lucide-react";
+import { ArrowLeft, Clock, MapPin, Megaphone, Phone, ShieldCheck, Truck, Zap } from "lucide-react";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import { formatRecencyLabel } from "@/components/categories";
@@ -200,6 +200,24 @@ export default async function ShopStorefrontPage({
                     <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
                       <Zap className="h-3 w-3" aria-hidden="true" />
                       Instant Bot Sync
+                    </span>
+                  )}
+                  {typeof summary.trustScore === "number" && (
+                    <span
+                      title="Computed from channel consistency, verification, and low spam reports"
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+                        summary.trustTier === "caution"
+                          ? "bg-danger-soft text-danger"
+                          : "border border-line bg-surface-2 text-ink"
+                      }`}
+                    >
+                      <ShieldCheck
+                        className={`h-3 w-3 ${
+                          summary.trustTier === "caution" ? "text-danger" : "text-accent"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {summary.trustLabel ?? "Trust"} · {summary.trustScore}/100
                     </span>
                   )}
                   {recencyLabel && (

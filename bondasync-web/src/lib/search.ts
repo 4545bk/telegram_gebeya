@@ -7,6 +7,7 @@ import {
   type ShopSummary,
 } from "./listings";
 import { getMongoDb } from "./mongo";
+import { scoreSemanticIntent } from "./semantic";
 
 export type SortMode =
   | "relevance"
@@ -560,8 +561,18 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
       continue;
     }
 
-    const score = scoreItem(item, tokenGroups, nowMs);
-    if (score < 0) continue;
+    let score = scoreItem(item, tokenGroups, nowMs);
+    const semanticBoost = rawQ ? scoreSemanticIntent(item, rawQ) : 0;
+    if (score < 0) {
+      // Allow high-confidence conceptual semantic matches (e.g. "gift for mom", "university laptop")
+      if (semanticBoost >= 18) {
+        score = semanticBoost;
+      } else {
+        continue;
+      }
+    } else if (semanticBoost > 0) {
+      score += semanticBoost;
+    }
 
     scored.push({ item, score });
   }
