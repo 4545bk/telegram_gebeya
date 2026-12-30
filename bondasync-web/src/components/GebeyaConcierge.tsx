@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, ImageOff, Loader2, Send, Sparkles, X } from "lucide-react";
 import type { ConciergeResult } from "@/lib/concierge";
 import { recordSearchTasteSignal } from "@/lib/taste";
@@ -25,7 +25,7 @@ export function GebeyaConcierge() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ConciergeResult | null>(null);
 
-  const ask = async (text: string) => {
+  const ask = useCallback(async (text: string) => {
     const clean = text.trim();
     if (clean.length < 2) return;
     setPrompt(clean);
@@ -50,7 +50,19 @@ export function GebeyaConcierge() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [locale]);
+
+  useEffect(() => {
+    const onOpenAi = (event: Event) => {
+      const custom = event as CustomEvent<{ prompt?: string }>;
+      setOpen(true);
+      if (custom.detail?.prompt && custom.detail.prompt.trim().length >= 2) {
+        void ask(custom.detail.prompt);
+      }
+    };
+    window.addEventListener("tg:open-ai", onOpenAi);
+    return () => window.removeEventListener("tg:open-ai", onOpenAi);
+  }, [ask]);
 
   return (
     <>

@@ -1,88 +1,100 @@
 @import "tailwindcss";
 
 :root {
-  --canvas: #f6f4ef;
+  --canvas: #ffffff;
   --surface: #ffffff;
-  --surface-2: #faf9f6;
-  --ink: #16150f;
-  --ink-2: #55534b;
-  --ink-3: #77746a;
-  --line: #e6e2d8;
-  --line-strong: #d3cec1;
-  --accent: #0b6e4f;
-  --accent-hover: #095c42;
+  --surface-2: #f6f7f9;
+  --hero-tint: #fff6ef;
+  --promo-from: #1d64f2;
+  --promo-to: #0aa5ec;
+  --ink: #111318;
+  --ink-2: #525760;
+  --ink-3: #767d89;
+  --line: #e6e8ec;
+  --line-strong: #cfd5df;
+  --accent: #ff6a00;
+  --accent-hover: #e55b00;
   --accent-ink: #ffffff;
-  --accent-soft: #e3f1ea;
-  --gold: #b7791f;
-  --gold-soft: #fbf1dd;
-  --danger: #b42318;
-  --danger-soft: #fdecea;
-  --overlay: rgb(22 21 15 / 0.55);
-  --elev-1: 0 1px 2px rgb(22 21 15 / 0.04), 0 4px 16px rgb(22 21 15 / 0.06);
+  --accent-soft: #fff2e8;
+  --gold: #c96f00;
+  --gold-soft: #fef3db;
+  --danger: #d92d20;
+  --danger-soft: #fef3f2;
+  --overlay: rgb(17 19 24 / 0.52);
+  --elev-1: 0 1px 2px rgb(17 19 24 / 0.04), 0 6px 20px rgb(17 19 24 / 0.06);
   --safe-top: max(env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));
   color-scheme: light;
 }
 
 .dark {
-  --canvas: #0f0f0d;
-  --surface: #181816;
-  --surface-2: #1f1f1c;
-  --ink: #f3f1ea;
-  --ink-2: #b5b2a8;
-  --ink-3: #8f8c83;
-  --line: #2a2925;
-  --line-strong: #3a3833;
-  --accent: #2fb37f;
-  --accent-hover: #3cc48e;
-  --accent-ink: #06140e;
-  --accent-soft: #11291f;
-  --gold: #e0a43a;
-  --gold-soft: #2a2110;
+  --canvas: #101216;
+  --surface: #171a20;
+  --surface-2: #1f232b;
+  --hero-tint: #1d1612;
+  --promo-from: #1d4ed8;
+  --promo-to: #0284c7;
+  --ink: #f3f4f6;
+  --ink-2: #b4bac4;
+  --ink-3: #8a919e;
+  --line: #282d37;
+  --line-strong: #39404e;
+  --accent: #ff7a1a;
+  --accent-hover: #ff8c38;
+  --accent-ink: #140a02;
+  --accent-soft: #2c1a0e;
+  --gold: #f59e0b;
+  --gold-soft: #2b210d;
   --danger: #f97066;
-  --danger-soft: #2a1412;
+  --danger-soft: #2c1513;
   --overlay: rgb(0 0 0 / 0.65);
-  --elev-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --elev-1: 0 1px 2px rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --canvas: #0f0f0d;
-    --surface: #181816;
-    --surface-2: #1f1f1c;
-    --ink: #f3f1ea;
-    --ink-2: #b5b2a8;
-    --ink-3: #8f8c83;
-    --line: #2a2925;
-    --line-strong: #3a3833;
-    --accent: #2fb37f;
-    --accent-hover: #3cc48e;
-    --accent-ink: #06140e;
-    --accent-soft: #11291f;
-    --gold: #e0a43a;
-    --gold-soft: #2a2110;
+    --canvas: #101216;
+    --surface: #171a20;
+    --surface-2: #1f232b;
+    --hero-tint: #1d1612;
+    --promo-from: #1d4ed8;
+    --promo-to: #0284c7;
+    --ink: #f3f4f6;
+    --ink-2: #b4bac4;
+    --ink-3: #8a919e;
+    --line: #282d37;
+    --line-strong: #39404e;
+    --accent: #ff7a1a;
+    --accent-hover: #ff8c38;
+    --accent-ink: #140a02;
+    --accent-soft: #2c1a0e;
+    --gold: #f59e0b;
+    --gold-soft: #2b210d;
     --danger: #f97066;
-    --danger-soft: #2a1412;
+    --danger-soft: #2c1513;
     --overlay: rgb(0 0 0 / 0.65);
-    --elev-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --elev-1: 0 1px 2px rgb(0 0 0 / 0.45);
     color-scheme: dark;
   }
 }
 
 html.tg {
-  --canvas: var(--tg-theme-secondary-bg-color, #f6f4ef);
+  --canvas: var(--tg-theme-bg-color, #ffffff);
   --surface: var(--tg-theme-bg-color, #ffffff);
-  --surface-2: var(--tg-theme-secondary-bg-color, #faf9f6);
-  --ink: var(--tg-theme-text-color, #16150f);
-  --ink-2: var(--tg-theme-hint-color, #55534b);
-  --line: color-mix(in srgb, var(--tg-theme-hint-color, #8a877d) 28%, transparent);
+  --surface-2: var(--tg-theme-secondary-bg-color, #f6f7f9);
+  --ink: var(--tg-theme-text-color, #111318);
+  --ink-2: var(--tg-theme-hint-color, #525760);
+  --line: color-mix(in srgb, var(--tg-theme-hint-color, #8a919e) 26%, transparent);
 }
 
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-hero-tint: var(--hero-tint);
+  --color-promo-from: var(--promo-from);
+  --color-promo-to: var(--promo-to);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);

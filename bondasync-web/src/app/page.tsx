@@ -1,9 +1,10 @@
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
+import type { CategoryShowcaseData, MegaMenuTile } from "@/components/CategoryMegaMenu";
 import { HomeShowcase } from "@/components/HomeShowcase";
 import { RetryButton } from "@/components/RetryButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import type { CatalogItem } from "@/lib/listings";
+import { loadCatalog, type CatalogItem, type Category } from "@/lib/listings";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -16,23 +17,40 @@ const VALID_SORTS = new Set<SortMode>([
   "popular",
 ]);
 
+const CATEGORY_DISPLAY_NAMES: Record<Category, string> = {
+  phones: "Smartphones",
+  electronics: "Electronics & Laptops",
+  fashion: "Fashion & Bonda",
+  shoes: "Shoes & Sneakers",
+  furniture: "Furniture",
+  cosmetics: "Beauty & Perfume",
+  cars: "Cars & Vehicles",
+  toys: "Toys & Kids",
+  home: "Home & Living",
+  other: "More Finds",
+};
+
 function pickStr(val: string | string[] | undefined): string {
   return Array.isArray(val) ? (val[0] ?? "") : (val ?? "");
 }
 
-function selectFreshDrops(items: CatalogItem[], maxCount = 10): CatalogItem[] {
+function selectFreshDrops(items: CatalogItem[], maxCount = 12): CatalogItem[] {
   const availableWithPhoto = items.filter(
-    (item) => item.status === "available" && item.images.length > 0
+    (item) =>
+      item.status === "available" &&
+      item.images.length > 0 &&
+      item.postType !== "job" &&
+      item.postType !== "opportunity" &&
+      item.postType !== "education"
   );
   const picked: CatalogItem[] = [];
   const pickedIds = new Set<string>();
   const seenCategories = new Set<string>();
   const seenShops = new Set<string>();
 
-  // Pass 1: diversify across categories first so Fresh Drops showcases all verticals
   for (const item of availableWithPhoto) {
     if (picked.length >= maxCount) break;
-    if (!seenCategories.has(item.category)) {
+    if (!seenCategories.has(item.category) && !seenShops.has(item.channel)) {
       seenCategories.add(item.category);
       seenShops.add(item.channel);
       pickedIds.add(item.id);
@@ -40,7 +58,6 @@ function selectFreshDrops(items: CatalogItem[], maxCount = 10): CatalogItem[] {
     }
   }
 
-  // Pass 2: diversify across shops
   for (const item of availableWithPhoto) {
     if (picked.length >= maxCount) break;
     if (!pickedIds.has(item.id) && !seenShops.has(item.channel)) {
@@ -50,16 +67,84 @@ function selectFreshDrops(items: CatalogItem[], maxCount = 10): CatalogItem[] {
     }
   }
 
-  // Pass 3: fill remaining slots with freshest items
-  for (const item of availableWithPhoto) {
-    if (picked.length >= maxCount) break;
-    if (!pickedIds.has(item.id)) {
-      pickedIds.add(item.id);
-      picked.push(item);
+  return picked;
+}
+
+function buildCategoryShowcase(allItems: CatalogItem[]): CategoryShowcaseData {
+  const visual = allItems.filter(
+    (i) =>
+      i.images.length > 0 &&
+      i.postType !== "job" &&
+      i.postType !== "opportunity" &&
+      i.postType !== "education"
+  );
+
+  const byCategory: Record<string, MegaMenuTile[]> = {};
+  const categoryStats = new Map<Category, { count: number; image: string | null }>();
+
+  for (const item of visual) {
+    const stat = categoryStats.get(item.category) ?? { count: 0, image: null };
+    stat.count += 1;
+    if (!stat.image && item.status === "available" && item.images[0]) {
+      stat.image = item.images[0];
+    } else if (!stat.image && item.images[0]) {
+      stat.image = item.images[0];
+    }
+    categoryStats.set(item.category, stat);
+
+    const list = byCategory[item.category] ?? [];
+    // Group unique subcategories/brands/titles up to 11 circular visual tiles per category
+    if (list.length < 11) {
+      const subLabel =
+        item.subCategory && item.subCategory.length >= 3
+          ? item.subCategory.charAt(0).toUpperCase() + item.subCategory.slice(1)
+          : item.brand && item.brand.length >= 2
+            ? item.brand
+            : item.title.split(/\s+/).slice(0, 2).join(" ");
+      const key = subLabel.toLowerCase();
+      if (!list.some((t) => t.label.toLowerCase() === key)) {
+        list.push({
+          label: subLabel,
+          href: `/?category=${encodeURIComponent(item.category)}&q=${encodeURIComponent(subLabel)}#catalog-section`,
+          image: item.images[0] ?? null,
+          hot: list.length < 3,
+        });
+      }
+    }
+    byCategory[item.category] = list;
+  }
+
+  const rankedCats = Array.from(categoryStats.entries()).sort(
+    (a, b) => b[1].count - a[1].count
+  );
+
+  const forYou: MegaMenuTile[] = [];
+  for (const [cat, stat] of rankedCats) {
+    forYou.push({
+      label: CATEGORY_DISPLAY_NAMES[cat] ?? cat,
+      href: `/?category=${encodeURIComponent(cat)}#catalog-section`,
+      image: stat.image,
+      hot: forYou.length < 5,
+    });
+  }
+  // Fill remaining "Categories for you" slots with top subcategories across categories
+  for (const [cat] of rankedCats) {
+    for (const tile of byCategory[cat] ?? []) {
+      if (forYou.length >= 17) break;
+      if (!forYou.some((f) => f.label.toLowerCase() === tile.label.toLowerCase())) {
+        forYou.push(tile);
+      }
     }
   }
 
-  return picked;
+  const spotlight = rankedCats.slice(0, 3).map(([category, stat]) => ({
+    category,
+    label: CATEGORY_DISPLAY_NAMES[category] ?? category,
+    image: stat.image,
+    count: stat.count,
+  }));
+
+  return { forYou, byCategory, spotlight };
 }
 
 interface HomePageProps {
@@ -93,39 +178,46 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? "relevance"
       : "newest";
 
-  const initialSearch = await searchCatalog({
-    q: q || undefined,
-    sector,
-    mode,
-    category,
-    shop,
-    size,
-    location,
-    minPrice: minPrice ?? undefined,
-    maxPrice: maxPrice ?? undefined,
-    availableOnly,
-    sort,
-    page,
-    limit: 24,
-  });
+  // Both calls hit our instant <1ms SWR cache!
+  const [initialSearch, fullCatalog] = await Promise.all([
+    searchCatalog({
+      q: q || undefined,
+      sector,
+      mode,
+      category,
+      shop,
+      size,
+      location,
+      minPrice: minPrice ?? undefined,
+      maxPrice: maxPrice ?? undefined,
+      availableOnly,
+      sort,
+      page,
+      limit: 24,
+    }),
+    loadCatalog(),
+  ]);
 
   const { shops, facets, dataSource, dbError } = initialSearch;
   const availableCount = shops.reduce((sum, s) => sum + s.availableCount, 0);
   const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
   const categoryCount = facets.categories.length;
 
-  const isLandingView = !q && sector === "all" && category === "all" && shop === "all" && page === 1;
-  const freshDrops = isLandingView ? selectFreshDrops(initialSearch.items, 10) : [];
+  const isLandingView =
+    !q && sector === "all" && category === "all" && shop === "all" && page === 1;
+  const freshDrops = isLandingView ? selectFreshDrops(fullCatalog.items, 12) : [];
   const priceDrops = isLandingView
-    ? initialSearch.items
+    ? fullCatalog.items
         .filter(
           (item) =>
             item.status === "available" &&
+            item.images.length > 0 &&
             typeof item.priceDropPercent === "number" &&
             item.priceDropPercent >= 3
         )
         .slice(0, 8)
     : [];
+  const showcase = buildCategoryShowcase(fullCatalog.items);
 
   const initialFilters: InitialFilterState = {
     q,
@@ -153,7 +245,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10"
+        className="mx-auto max-w-7xl px-4 pb-10 sm:px-6"
       >
         <HomeShowcase
           shops={shops}
@@ -161,54 +253,59 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           priceDrops={priceDrops}
           totalCatalogCount={facets.totalCatalogCount}
           categoryCount={categoryCount}
+          showcase={showcase}
+          isLandingView={isLandingView}
         />
 
         {/* Global Searchable Catalog */}
-        {dbError ? (
-          <div
-            role="alert"
-            className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-sm text-ink"
-          >
-            <h2 className="font-display text-lg font-semibold text-danger">
-              Database connection issue
-            </h2>
-            <p className="mt-1.5 text-ink-2">
-              Check your <code className="font-semibold text-ink">MONGODB_URI</code>{" "}
-              and <code className="font-semibold text-ink">MONGODB_DB</code>{" "}
-              environment variables and confirm Atlas Network Access allows{" "}
-              <code className="font-semibold text-ink">0.0.0.0/0</code>.
-            </p>
-            <p className="mt-2 break-words font-mono text-xs text-danger">
-              {dbError}
-            </p>
-            <div className="mt-4">
-              <RetryButton />
+        <div id="catalog-section" className="scroll-mt-24">
+          {dbError ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-sm text-ink"
+            >
+              <h2 className="font-display text-lg font-semibold text-danger">
+                Database connection issue
+              </h2>
+              <p className="mt-1.5 text-ink-2">
+                Check your <code className="font-semibold text-ink">MONGODB_URI</code>{" "}
+                and <code className="font-semibold text-ink">MONGODB_DB</code>{" "}
+                environment variables and confirm Atlas Network Access allows{" "}
+                <code className="font-semibold text-ink">0.0.0.0/0</code>.
+              </p>
+              <p className="mt-2 break-words font-mono text-xs text-danger">
+                {dbError}
+              </p>
+              <div className="mt-4">
+                <RetryButton />
+              </div>
             </div>
-          </div>
-        ) : facets.totalCatalogCount === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-            <h2 className="font-display text-lg font-semibold text-ink">
-              No synced listings found yet
-            </h2>
-            <p className="mt-2 text-sm text-ink-2">
-              Run{" "}
-              <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
-                bun run index.ts
-              </code>{" "}
-              inside{" "}
-              <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
-                bondasync-ingest/
-              </code>{" "}
-              and refresh this page.
-            </p>
-          </div>
-        ) : (
-          <CatalogBrowser
-            initialSearch={initialSearch}
-            initialFilters={initialFilters}
-            showShopFilter
-          />
-        )}
+          ) : facets.totalCatalogCount === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
+              <h2 className="font-display text-lg font-semibold text-ink">
+                No synced listings found yet
+              </h2>
+              <p className="mt-2 text-sm text-ink-2">
+                Run{" "}
+                <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
+                  bun run index.ts
+                </code>{" "}
+                inside{" "}
+                <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
+                  bondasync-ingest/
+                </code>{" "}
+                and refresh this page.
+              </p>
+            </div>
+          ) : (
+            <CatalogBrowser
+              key={`${q}|${sector}|${category}|${shop}|${page}|${sort}`}
+              initialSearch={initialSearch}
+              initialFilters={initialFilters}
+              showShopFilter
+            />
+          )}
+        </div>
       </main>
 
       <SiteFooter />
