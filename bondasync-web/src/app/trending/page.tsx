@@ -69,7 +69,7 @@ export default async function TrendingDigestPage() {
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10"
+        className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8"
       >
         <Link
           href="/"
@@ -79,20 +79,20 @@ export default async function TrendingDigestPage() {
           Back to Telegram Gebeya
         </Link>
 
-        {/* Editorial Digest Header */}
-        <section className="mt-3 mb-10 border-b border-line pb-7">
-          <p className="text-xs font-semibold text-accent">
+        {/* Deals Blue Gradient Banner */}
+        <section className="mb-8 mt-2 rounded-2xl bg-gradient-to-r from-promo-from to-promo-to p-5 text-accent-ink sm:p-7">
+          <p className="text-xs font-semibold opacity-90">
             Addis Daily Digest · {todayLabel}
           </p>
-          <h1 className="mt-2 max-w-3xl text-balance font-display text-3xl font-semibold leading-[1.1] tracking-tight text-ink sm:text-5xl">
+          <h1 className="mt-1.5 max-w-3xl text-balance font-display text-2xl font-bold leading-tight tracking-tight sm:text-4xl">
             Today&apos;s best deals, trending finds &amp; live jobs.
           </h1>
-          <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-ink-2 sm:text-base">
+          <p className="mt-2 max-w-2xl text-xs leading-relaxed opacity-90 sm:text-sm">
             Curated automatically from {catalog.shops.length} active Ethiopian
-            Telegram channels — share today&apos;s digest with your friends or group.
+            Telegram channels — share today&apos;s digest with friends or groups.
           </p>
 
-          <div className="mt-5">
+          <div className="mt-4">
             <DigestShareBar
               dealCount={greatDeals.length}
               jobCount={latestJobs.length}
@@ -126,7 +126,7 @@ export default async function TrendingDigestPage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-5">
               {greatDeals.map((item) => (
                 <ProductCard
                   key={item.id}
@@ -164,7 +164,7 @@ export default async function TrendingDigestPage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-5">
               {trendingVisual.map((item) => (
                 <ProductCard
                   key={item.id}

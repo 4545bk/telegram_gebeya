@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, Check, Loader2, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { Bell, Check, ChevronDown, Loader2, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
 import {
@@ -84,6 +84,9 @@ export function CatalogBrowser({
   const [activeItem, setActiveItem] = useState<CatalogItem | null>(null);
   const [zoomItem, setZoomItem] = useState<CatalogItem | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [mobileSheetTab, setMobileSheetTab] = useState<
+    "all" | "category" | "shop" | "location" | "size" | "sort"
+  >("all");
   const [savedSearches, setSavedSearches] = useState<SavedSearchEntry[]>([]);
   const [justSavedSearch, setJustSavedSearch] = useState(false);
 
@@ -424,14 +427,165 @@ export function CatalogBrowser({
     setTimeout(() => setJustSavedSearch(false), 2000);
   };
 
+  const openMobileSheet = (
+    tab: "all" | "category" | "shop" | "location" | "size" | "sort"
+  ) => {
+    setMobileSheetTab(tab);
+    setFilterSheetOpen(true);
+  };
+
+  const MOBILE_PRICE_CHIPS: Array<{
+    label: string;
+    min: number | null;
+    max: number | null;
+  }> = [
+    { label: "≤1,000", min: null, max: 1000 },
+    { label: "1K–5K", min: 1000, max: 5000 },
+    { label: "5K–25K", min: 5000, max: 25000 },
+    { label: "25K+", min: 25000, max: null },
+  ];
+
+  const chipBase =
+    "flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors";
+  const chipOff = "border-line-strong bg-surface text-ink";
+  const chipOn = "border-accent bg-accent-soft text-ink ring-1 ring-accent";
+
   return (
     <div ref={resultsTopRef} className="scroll-mt-20 space-y-5">
-      {/* P32: Universal Multi-Sector Switcher */}
+      {/* Amazon Mobile Sticky 2-Row Filter Chips (phones < 640px only) */}
+      <div className="sticky top-[var(--safe-top)] z-20 -mx-3 space-y-2 border-b border-line bg-surface px-3 py-2 sm:hidden">
+        {/* Row 1: Filters chip + Price range chips */}
+        <div className="no-scrollbar flex gap-2 overflow-x-auto p-0.5">
+          <button
+            type="button"
+            onClick={() => openMobileSheet("all")}
+            aria-pressed={activeFilterCount > 0}
+            className={`${chipBase} ${activeFilterCount > 0 ? chipOn : chipOff}`}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {t("filtersLabel")}
+              {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </span>
+          </button>
+
+          {MOBILE_PRICE_CHIPS.map((preset) => {
+            const active = minPrice === preset.min && maxPrice === preset.max;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  if (active) {
+                    setMinPrice(null);
+                    setMaxPrice(null);
+                  } else {
+                    setMinPrice(preset.min);
+                    setMaxPrice(preset.max);
+                  }
+                  setPage(1);
+                }}
+                className={`${chipBase} tabular-nums ${active ? chipOn : chipOff}`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Row 2: Category, Shop, Location, Size, Sort chips (each opens a bottom sheet) */}
+        <div className="no-scrollbar flex gap-2 overflow-x-auto p-0.5">
+          <button
+            type="button"
+            aria-pressed={selectedCategory !== "all"}
+            onClick={() => openMobileSheet("category")}
+            className={`${chipBase} ${selectedCategory !== "all" ? chipOn : chipOff}`}
+          >
+            <span>
+              {selectedCategory !== "all"
+                ? getCategoryLabel(selectedCategory as keyof typeof CATEGORY_META, locale)
+                : locale === "am"
+                  ? "ምድብ"
+                  : "Category"}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+          </button>
+
+          {showShopFilter && !lockedShop && (
+            <button
+              type="button"
+              aria-pressed={selectedShop !== "all"}
+              onClick={() => openMobileSheet("shop")}
+              className={`${chipBase} ${selectedShop !== "all" ? chipOn : chipOff}`}
+            >
+              <span translate="no">
+                {selectedShop !== "all"
+                  ? `@${selectedShop}`
+                  : locale === "am"
+                    ? "ሱቅ"
+                    : "Shop"}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+            </button>
+          )}
+
+          {locations.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={selectedLocation !== "all"}
+              onClick={() => openMobileSheet("location")}
+              className={`${chipBase} ${selectedLocation !== "all" ? chipOn : chipOff}`}
+            >
+              <span>
+                {selectedLocation !== "all"
+                  ? selectedLocation
+                  : locale === "am"
+                    ? "ቦታ"
+                    : "Location"}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+            </button>
+          )}
+
+          {sizes.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={selectedSize !== "all"}
+              onClick={() => openMobileSheet("size")}
+              className={`${chipBase} ${selectedSize !== "all" ? chipOn : chipOff}`}
+            >
+              <span>
+                {selectedSize !== "all"
+                  ? selectedSize
+                  : locale === "am"
+                    ? "መጠን"
+                    : "Size"}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-pressed={sortBy !== "newest" && sortBy !== "relevance"}
+            onClick={() => openMobileSheet("sort")}
+            className={`${chipBase} ${
+              sortBy !== "newest" && sortBy !== "relevance" ? chipOn : chipOff
+            }`}
+          >
+            <span>{locale === "am" ? "ቅደም ተከተል" : "Sort"}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* P32: Universal Multi-Sector Switcher (tablet/desktop) */}
       {!lockedShop && (
         <div
           role="group"
           aria-label="Filter by sector"
-          className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0"
+          className="no-scrollbar hidden snap-x gap-2 overflow-x-auto pb-1 sm:flex"
         >
           <button
             type="button"
@@ -501,13 +655,13 @@ export function CatalogBrowser({
         </div>
       )}
 
-      {/* Category Chip Rail (shown for All or Shopping sector) */}
+      {/* Category Chip Rail (tablet/desktop; on phones handled by sticky Category chip) */}
       {(selectedSector === "all" || selectedSector === "product") &&
         facets.categories.length > 1 && (
           <div
             role="group"
             aria-label="Filter by category"
-            className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0"
+            className="no-scrollbar hidden snap-x gap-2 overflow-x-auto pb-1 sm:flex"
           >
             <button
               type="button"
@@ -696,10 +850,10 @@ export function CatalogBrowser({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="hidden items-center gap-2 sm:flex">
           <button
             type="button"
-            onClick={() => setFilterSheetOpen(true)}
+            onClick={() => openMobileSheet("all")}
             className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:border-line-strong sm:flex-none lg:hidden"
           >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -891,9 +1045,9 @@ export function CatalogBrowser({
                 isFetching ? "opacity-65" : "opacity-100"
               }`}
             >
-              {/* Visual Photo Grid (Products, Real Estate, Events with photos) */}
+              {/* Visual Photo Grid: Amazon 2-col on phones, bigger showcase cards on PC (3-col / 4-col 2xl) */}
               {visualItems.length > 0 && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
                   {visualItems.map((item) => (
                     <ProductCard
                       key={item.id}
@@ -943,7 +1097,7 @@ export function CatalogBrowser({
         </div>
       </div>
 
-      {/* Mobile Filter Sheet */}
+      {/* Mobile Filter / Facet Bottom Sheet */}
       <Dialog
         open={filterSheetOpen}
         onClose={() => setFilterSheetOpen(false)}
@@ -955,7 +1109,27 @@ export function CatalogBrowser({
             id="mobile-filters-title"
             className="font-display text-lg font-semibold text-ink"
           >
-            {t("filtersLabel")}
+            {mobileSheetTab === "category"
+              ? locale === "am"
+                ? "ምድብ ይምረጡ"
+                : "Category"
+              : mobileSheetTab === "shop"
+                ? locale === "am"
+                  ? "ሱቅ ይምረጡ"
+                  : "Shop"
+                : mobileSheetTab === "location"
+                  ? locale === "am"
+                    ? "ቦታ ይምረጡ"
+                    : "Location"
+                  : mobileSheetTab === "size"
+                    ? locale === "am"
+                      ? "መጠን ይምረጡ"
+                      : "Size"
+                    : mobileSheetTab === "sort"
+                      ? locale === "am"
+                        ? "ቅደም ተከተል"
+                        : "Sort by"
+                      : t("filtersLabel")}
           </h2>
           <button
             type="button"
@@ -968,58 +1142,251 @@ export function CatalogBrowser({
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain p-4">
-          <FilterPanel
-            idPrefix="sheet"
-            selectedSector={selectedSector}
-            modes={modes}
-            selectedMode={selectedMode}
-            onModeChange={(val) => {
-              setSelectedMode(val);
-              setPage(1);
-            }}
-            showShopFilter={showShopFilter && !lockedShop}
-            shops={shops}
-            selectedShop={selectedShop}
-            onShopChange={(val) => {
-              setSelectedShop(val);
-              setPage(1);
-            }}
-            sizes={sizes}
-            selectedSize={selectedSize}
-            onSizeChange={(val) => {
-              setSelectedSize(val);
-              setPage(1);
-            }}
-            locations={locations}
-            selectedLocation={selectedLocation}
-            onLocationChange={(val) => {
-              setSelectedLocation(val);
-              setPage(1);
-            }}
-            minPrice={minPrice}
-            maxPrice={maxPrice}
-            onPriceRangeChange={(min, max) => {
-              setMinPrice(min);
-              setMaxPrice(max);
-              setPage(1);
-            }}
-            availableOnly={availableOnly}
-            onAvailableOnlyChange={(val) => {
-              setAvailableOnly(val);
-              setPage(1);
-            }}
-            hasActiveFilters={hasActiveFilters}
-            onReset={resetFilters}
-          />
+          {mobileSheetTab === "category" ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                aria-pressed={selectedCategory === "all"}
+                onClick={() => {
+                  setSelectedCategory("all");
+                  setPage(1);
+                  setFilterSheetOpen(false);
+                }}
+                className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-medium ${
+                  selectedCategory === "all"
+                    ? "border-accent bg-accent-soft font-semibold text-accent"
+                    : "border-line bg-surface text-ink"
+                }`}
+              >
+                <span>{t("allCategories")}</span>
+                <span className="text-xs tabular-nums text-ink-3">
+                  {facets.totalCatalogCount}
+                </span>
+              </button>
+              {facets.categories.map(({ value: cat, count }) => (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={selectedCategory === cat}
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    setPage(1);
+                    setFilterSheetOpen(false);
+                  }}
+                  className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-medium ${
+                    selectedCategory === cat
+                      ? "border-accent bg-accent-soft font-semibold text-accent"
+                      : "border-line bg-surface text-ink"
+                  }`}
+                >
+                  <span>{getCategoryLabel(cat, locale)}</span>
+                  <span className="text-xs tabular-nums text-ink-3">{count}</span>
+                </button>
+              ))}
+            </div>
+          ) : mobileSheetTab === "shop" ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                aria-pressed={selectedShop === "all"}
+                onClick={() => {
+                  setSelectedShop("all");
+                  setPage(1);
+                  setFilterSheetOpen(false);
+                }}
+                className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-medium ${
+                  selectedShop === "all"
+                    ? "border-accent bg-accent-soft font-semibold text-accent"
+                    : "border-line bg-surface text-ink"
+                }`}
+              >
+                <span>{locale === "am" ? "ሁሉም ሱቆች" : "All shops"}</span>
+              </button>
+              {facets.shops.slice(0, 30).map(({ value: ch, count }) => (
+                <button
+                  key={ch}
+                  type="button"
+                  aria-pressed={selectedShop === ch}
+                  onClick={() => {
+                    setSelectedShop(ch);
+                    setPage(1);
+                    setFilterSheetOpen(false);
+                  }}
+                  className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-medium ${
+                    selectedShop === ch
+                      ? "border-accent bg-accent-soft font-semibold text-accent"
+                      : "border-line bg-surface text-ink"
+                  }`}
+                >
+                  <span translate="no">@{ch}</span>
+                  <span className="text-xs tabular-nums text-ink-3">{count}</span>
+                </button>
+              ))}
+            </div>
+          ) : mobileSheetTab === "location" ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                aria-pressed={selectedLocation === "all"}
+                onClick={() => {
+                  setSelectedLocation("all");
+                  setPage(1);
+                  setFilterSheetOpen(false);
+                }}
+                className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-medium ${
+                  selectedLocation === "all"
+                    ? "border-accent bg-accent-soft font-semibold text-accent"
+                    : "border-line bg-surface text-ink"
+                }`}
+              >
+                <span>{locale === "am" ? "ሁሉም ቦታዎች" : "All locations"}</span>
+              </button>
+              {facets.locations.map(({ value, count }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={selectedLocation === value}
+                  onClick={() => {
+                    setSelectedLocation(value);
+                    setPage(1);
+                    setFilterSheetOpen(false);
+                  }}
+                  className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-medium ${
+                    selectedLocation === value
+                      ? "border-accent bg-accent-soft font-semibold text-accent"
+                      : "border-line bg-surface text-ink"
+                  }`}
+                >
+                  <span>{value}</span>
+                  <span className="text-xs tabular-nums text-ink-3">{count}</span>
+                </button>
+              ))}
+            </div>
+          ) : mobileSheetTab === "size" ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-pressed={selectedSize === "all"}
+                onClick={() => {
+                  setSelectedSize("all");
+                  setPage(1);
+                  setFilterSheetOpen(false);
+                }}
+                className={`min-h-11 rounded-full border px-4 text-sm font-medium ${
+                  selectedSize === "all"
+                    ? "border-accent bg-accent-soft font-semibold text-accent"
+                    : "border-line bg-surface text-ink"
+                }`}
+              >
+                {locale === "am" ? "ሁሉም" : "Any size"}
+              </button>
+              {facets.sizes.map(({ value, count }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={selectedSize === value}
+                  onClick={() => {
+                    setSelectedSize(value);
+                    setPage(1);
+                    setFilterSheetOpen(false);
+                  }}
+                  className={`min-h-11 rounded-full border px-4 text-sm font-medium tabular-nums ${
+                    selectedSize === value
+                      ? "border-accent bg-accent-soft font-semibold text-accent"
+                      : "border-line bg-surface text-ink"
+                  }`}
+                >
+                  {value} ({count})
+                </button>
+              ))}
+            </div>
+          ) : mobileSheetTab === "sort" ? (
+            <div className="space-y-1.5">
+              {(
+                [
+                  ["relevance", t("sortRelevance")],
+                  ["newest", t("sortNewest")],
+                  ["popular", t("sortPopular")],
+                  ["price_asc", t("sortPriceAsc")],
+                  ["price_desc", t("sortPriceDesc")],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  aria-pressed={sortBy === val}
+                  onClick={() => {
+                    setSortBy(val);
+                    setPage(1);
+                    setFilterSheetOpen(false);
+                  }}
+                  className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-medium ${
+                    sortBy === val
+                      ? "border-accent bg-accent-soft font-semibold text-accent"
+                      : "border-line bg-surface text-ink"
+                  }`}
+                >
+                  <span>{label}</span>
+                  {sortBy === val && (
+                    <Check className="h-4 w-4 text-accent" aria-hidden="true" />
+                  )}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <FilterPanel
+              idPrefix="sheet"
+              selectedSector={selectedSector}
+              modes={modes}
+              selectedMode={selectedMode}
+              onModeChange={(val) => {
+                setSelectedMode(val);
+                setPage(1);
+              }}
+              showShopFilter={showShopFilter && !lockedShop}
+              shops={shops}
+              selectedShop={selectedShop}
+              onShopChange={(val) => {
+                setSelectedShop(val);
+                setPage(1);
+              }}
+              sizes={sizes}
+              selectedSize={selectedSize}
+              onSizeChange={(val) => {
+                setSelectedSize(val);
+                setPage(1);
+              }}
+              locations={locations}
+              selectedLocation={selectedLocation}
+              onLocationChange={(val) => {
+                setSelectedLocation(val);
+                setPage(1);
+              }}
+              minPrice={minPrice}
+              maxPrice={maxPrice}
+              onPriceRangeChange={(min, max) => {
+                setMinPrice(min);
+                setMaxPrice(max);
+                setPage(1);
+              }}
+              availableOnly={availableOnly}
+              onAvailableOnlyChange={(val) => {
+                setAvailableOnly(val);
+                setPage(1);
+              }}
+              hasActiveFilters={hasActiveFilters}
+              onReset={resetFilters}
+            />
+          )}
         </div>
 
         <div className="shrink-0 border-t border-line bg-surface px-4 pb-[calc(0.75rem+var(--safe-bottom))] pt-3">
           <button
             type="button"
             onClick={() => setFilterSheetOpen(false)}
-            className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover tabular-nums"
+            className="btn-primary w-full tabular-nums"
           >
-            Show {total} listing{total === 1 ? "" : "s"}
+            Show {total} result{total === 1 ? "" : "s"}
           </button>
         </div>
       </Dialog>

@@ -68,6 +68,10 @@ export const TRANSLATIONS = {
     footerNote:
       "Telegram Gebeya indexes public Ethiopian business Telegram channels only. Sellers can claim or remove their storefront anytime.",
     footerLegal: "Privacy & removal policy",
+    tabHome: "Home",
+    tabCategories: "Categories",
+    tabDeals: "Deals",
+    tabSell: "Sell",
   },
   am: {
     brandSub: "የኢትዮጵያ ቴሌግራም የገበያ መድረክ",
@@ -132,6 +136,10 @@ export const TRANSLATIONS = {
     footerNote:
       "ቴሌግራም ገበያ የሕዝብ የኢትዮጵያ የንግድ ቴሌግራም ቻናሎችን ብቻ ያሳያል። ሻጮች በማንኛውም ጊዜ ሱቃቸውን መረከብ ወይም ማስወገድ ይችላሉ።",
     footerLegal: "የግላዊነት እና የማስወገድ መመሪያ",
+    tabHome: "መነሻ",
+    tabCategories: "ምድቦች",
+    tabDeals: "ቅናሾች",
+    tabSell: "ይሽጡ",
   },
 } as const;
 

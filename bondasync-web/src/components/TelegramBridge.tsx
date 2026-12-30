@@ -5,16 +5,10 @@ import Script from "next/script";
 import { useCallback, useEffect } from "react";
 import { getTelegramWebApp } from "@/lib/telegram";
 
-function applyTelegramTheme(webApp: TelegramWebApp): void {
+function applyTelegramTheme(): void {
   const root = document.documentElement;
-  root.classList.add("tg");
-  if (webApp.colorScheme === "dark") {
-    root.classList.add("dark");
-    root.classList.remove("light");
-  } else {
-    root.classList.add("light");
-    root.classList.remove("dark");
-  }
+  root.classList.add("tg", "light");
+  root.classList.remove("dark");
 }
 
 export function resolveTelegramStartParam(raw: string | undefined): string | null {
@@ -58,7 +52,7 @@ export function TelegramBridge() {
     const webApp = getTelegramWebApp();
     if (!webApp) return;
 
-    applyTelegramTheme(webApp);
+    applyTelegramTheme();
     webApp.ready();
     webApp.expand();
     webApp.setHeaderColor?.("secondary_bg_color");
@@ -86,7 +80,7 @@ export function TelegramBridge() {
     if (!webApp) return;
 
     const handleThemeChange = () => {
-      applyTelegramTheme(webApp);
+      applyTelegramTheme();
     };
 
     init();

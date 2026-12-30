@@ -33,7 +33,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/95 pt-[var(--safe-top)] backdrop-blur-md">
+    <header className="z-30 border-b border-line bg-surface/95 pt-[var(--safe-top)] backdrop-blur-md sm:sticky sm:top-0">
       {/* Tier 1: Alibaba × Amazon Main Utility Row */}
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6">
         <Link
@@ -43,11 +43,11 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
         >
           <span
             aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent font-display text-sm font-bold tracking-tight text-accent-ink"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand font-display text-sm font-bold tracking-tight text-accent-ink"
           >
             TG
           </span>
-          <span className="truncate font-display text-lg font-bold tracking-tight text-accent sm:text-xl">
+          <span className="truncate font-display text-lg font-bold tracking-tight text-brand sm:text-xl">
             Telegram Gebeya
           </span>
         </Link>

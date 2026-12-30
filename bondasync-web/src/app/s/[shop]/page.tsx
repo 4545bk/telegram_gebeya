@@ -295,7 +295,7 @@ export default async function ShopStorefrontPage({
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 md:pb-10"
+        className="mx-auto max-w-7xl px-3 pb-28 pt-5 sm:px-6 md:pb-10"
       >
         <CatalogBrowser
           initialSearch={initialSearch}

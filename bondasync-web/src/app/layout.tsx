@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Noto_Sans_Ethiopic, Plus_Jakarta_Sans } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
+import { MobileTabBar } from "@/components/MobileTabBar";
 import { TelegramBridge } from "@/components/TelegramBridge";
 import "./globals.css";
 
@@ -28,10 +29,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F6F4EF" },
-    { media: "(prefers-color-scheme: dark)", color: "#0F0F0D" },
-  ],
+  themeColor: "#ffffff",
 };
 
 const SITE_URL = (
@@ -77,7 +75,7 @@ export default function RootLayout({
       className={`${plusJakarta.variable} ${fraunces.variable} ${notoEthiopic.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-dvh bg-canvas font-sans text-ink antialiased">
+      <body className="min-h-dvh bg-canvas pb-20 font-sans text-ink antialiased lg:pb-0">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-xl focus:bg-accent focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-accent-ink focus:shadow-card"
@@ -85,7 +83,10 @@ export default function RootLayout({
           Skip to main content
         </a>
         <TelegramBridge />
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          {children}
+          <MobileTabBar />
+        </AppProviders>
       </body>
     </html>
   );

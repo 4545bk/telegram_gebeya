@@ -144,7 +144,7 @@ export function HomeShowcase({
       </div>
 
       {/* Alibaba-Style Centered Search Hero with Subtle Warm White Top Glow */}
-      <section className="-mx-4 mb-6 border-b border-line bg-gradient-to-b from-hero-tint via-surface to-surface px-4 pb-6 pt-6 sm:-mx-6 sm:px-6 sm:pb-8 sm:pt-8">
+      <section className="-mx-3 mb-6 border-b border-line bg-gradient-to-b from-hero-tint via-surface to-surface px-3 pb-6 pt-5 sm:-mx-6 sm:px-6 sm:pb-8 sm:pt-8">
         <div className="mx-auto max-w-3xl text-center">
           {/* Mode Switcher Tabs (Alibaba Screenshot #5) */}
           <div
@@ -215,7 +215,7 @@ export function HomeShowcase({
           {/* Big High-Contrast Pill Search Bar */}
           <form
             onSubmit={handleHeroSearch}
-            className="flex items-center overflow-hidden rounded-full border-2 border-accent bg-surface p-1.5 shadow-card transition-shadow focus-within:ring-4 focus-within:ring-accent/15"
+            className="flex items-center overflow-hidden rounded-full border-2 border-brand bg-surface p-1.5 shadow-card transition-shadow focus-within:ring-4 focus-within:ring-brand/15"
           >
             <label htmlFor="hero-global-search" className="sr-only">
               Search Telegram Gebeya
@@ -452,7 +452,7 @@ export function HomeShowcase({
             </span>
           </div>
 
-          <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+          <div className="no-scrollbar -mx-3 flex snap-x scroll-px-3 gap-3 overflow-x-auto px-3 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
             {priceDrops.map((item) => (
               <Link
                 key={item.id}
@@ -524,7 +524,7 @@ export function HomeShowcase({
             </span>
           </div>
 
-          <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+          <div className="no-scrollbar -mx-3 flex snap-x scroll-px-3 gap-3 overflow-x-auto px-3 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
             {shops.slice(0, 16).map((shopItem) => {
               const recency = formatRecencyLabel(shopItem.lastActiveAt);
               return (

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
+import { parseCaptionKeyValues } from "./caption-parser";
 import { detectConciergeIntent } from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
@@ -452,5 +453,22 @@ describe("Multi-Shop Diversity Interleaver & Silent Cross-Store Feed (UI-1)", ()
     );
     expect(feed.some((f) => f.item.id === "job-1")).toBe(false);
     expect(feed.every((f) => !f.reason.includes("Because you browse"))).toBe(true);
+  });
+
+  it("extracts inline Key:Value car/electronics specs from dense Telegram captions", () => {
+    const bydCaption =
+      "Bank 50%50 በ1ሳምንት ይመቻቻል Make: BYD Model: e2 Generation: 1St Trim: Flying Year: 2025/3 👉Battery health 98%🔋 Body Type: Hatchback Seats: 5 Engine: 55KW 74HP Battery Capacity: 38.88KWh Drive Type: Single Motor FWD Transmission: Automatic Top Speed: 130KM/H1 Fuel: Electric Plate:code2 AA* አዲሱ ታርጋ Range: 405KM Condition almost new Mileage: 45,000 Km 👈 Condition:Excellent Bank 2,500,000 ይመቻቻል Cash 2,400,000 BiRR Total price:4,900,000 Bir CONTACT 0900043276 https://t.me/+hxT4RM9g5gU2MDF";
+    const specs = parseCaptionKeyValues(bydCaption);
+    const map = new Map(specs.map((s) => [s.label.toLowerCase(), s.value]));
+    expect(map.get("make")).toBe("BYD");
+    expect(map.get("model")).toBe("e2");
+    expect(map.get("year")).toBe("2025/3");
+    expect(map.get("body type")).toBe("Hatchback");
+    expect(map.get("transmission")).toBe("Automatic");
+    expect(map.get("fuel")).toBe("Electric");
+    expect(map.get("range")).toBe("405KM");
+    expect(map.get("mileage")).toBe("45,000 Km");
+    expect(map.get("battery health")).toBe("98%");
+    expect(map.get("contact")).toBe("0900043276");
   });
 });

@@ -11,18 +11,19 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
+  Eye,
   Flag,
   Handshake,
   ImageOff,
   Loader2,
+  MapPin,
   MessageCircle,
   Send,
   Share2,
   ShieldCheck,
-  Sparkles,
-  Store,
   ZoomIn,
 } from "lucide-react";
+import { parseCaptionKeyValues } from "@/lib/caption-parser";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
 import { recordRecentlyViewed } from "@/lib/recently-viewed";
@@ -30,7 +31,12 @@ import { recordItemTasteSignal } from "@/lib/taste";
 import { haptic, openExternal } from "@/lib/telegram";
 import { trackEvent } from "@/lib/track-client";
 import { AnalyticsBeacon } from "./AnalyticsBeacon";
-import { formatConditionLabel, formatETB, formatPostDate, formatRecencyLabel } from "./categories";
+import {
+  formatConditionLabel,
+  formatETB,
+  formatPostDate,
+  formatRecencyLabel,
+} from "./categories";
 import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
 import { useLanguage } from "./LanguageProvider";
@@ -55,6 +61,7 @@ export function ProductDetailPageClient({
   const saved = isSaved(item.id);
 
   const [photoIdx, setPhotoIdx] = useState(0);
+  const [mobilePhotoIdx, setMobilePhotoIdx] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
   const [hoverZoom, setHoverZoom] = useState<{ active: boolean; x: number; y: number }>({
     active: false,
@@ -63,27 +70,54 @@ export function ProductDetailPageClient({
   });
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
+  const [showSectionTabs, setShowSectionTabs] = useState(false);
+  const [activeSection, setActiveSection] = useState<"top" | "details" | "similar">("top");
   const [refCopied, setRefCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [reportedSold, setReportedSold] = useState(item.status === "sold");
   const [isReportingSold, setIsReportingSold] = useState(false);
+
   const trackRef = useRef<HTMLDivElement>(null);
+  const mobileGallerySentinelRef = useRef<HTMLDivElement>(null);
 
   const isSold = reportedSold || item.status === "sold";
   const recencyLabel = formatRecencyLabel(shop?.lastActiveAt ?? item.postedAt);
+  const postType = item.postType ?? "product";
+  const sectorMeta = SECTOR_META[postType];
+  const canMakeOffer =
+    !isSold &&
+    (postType === "product" ||
+      postType === "real_estate" ||
+      postType === "service" ||
+      postType === "fitness");
 
   useEffect(() => {
     recordRecentlyViewed(item);
     recordItemTasteSignal(item, "view");
   }, [item]);
 
+  // Show sticky mobile section tabs (Top / Details / Similar) after scrolling past photos
+  useEffect(() => {
+    const sentinel = mobileGallerySentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setShowSectionTabs(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+      },
+      { threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
+
   const handleGalleryScroll = () => {
     const track = trackRef.current;
     if (!track || track.clientWidth === 0) return;
     const nextIdx = Math.round(track.scrollLeft / track.clientWidth);
-    if (nextIdx !== photoIdx) {
-      setPhotoIdx(nextIdx);
-    }
+    if (nextIdx !== photoIdx) setPhotoIdx(nextIdx);
   };
 
   const scrollToPhoto = (idx: number) => {
@@ -182,56 +216,80 @@ export function ProductDetailPageClient({
     }
   };
 
-  const postType = item.postType ?? "product";
-  const sectorMeta = SECTOR_META[postType];
-  const canMakeOffer =
-    !isSold &&
-    (postType === "product" ||
-      postType === "real_estate" ||
-      postType === "service" ||
-      postType === "fitness");
+  const openTelegramPost = () => {
+    trackEvent({
+      type: "telegram_click",
+      channel: item.channel,
+      messageId: item.messageId,
+    });
+    openExternal(item.postUrl);
+  };
 
-  const specRows: Array<{ label: string; value: string; tabular?: boolean }> = [
-    { label: "Sector", value: getSectorLabel(postType, locale) },
+  const jumpToSection = (sec: "top" | "details" | "similar") => {
+    setActiveSection(sec);
+    if (sec === "top") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const target = document.getElementById(
+      sec === "details" ? "product-details-section" : "similar-items-section"
+    );
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const conditionLabel = formatConditionLabel(item.condition);
+
+  const coreDetailEntries: Array<{ label: string; value: string; tabular?: boolean }> = [
+    { label: locale === "am" ? "ምድብ" : "Category", value: getCategoryLabel(item.category, locale) },
+    ...(item.brand ? [{ label: locale === "am" ? "ብራንድ" : "Brand", value: item.brand }] : []),
+    ...(conditionLabel
+      ? [{ label: locale === "am" ? "ሁኔታ" : "Condition", value: conditionLabel }]
+      : []),
+    ...(item.location
+      ? [{ label: locale === "am" ? "ቦታ" : "Location", value: item.location }]
+      : []),
+    ...(item.size ? [{ label: locale === "am" ? "መጠን" : "Size", value: item.size, tabular: true }] : []),
+    ...(item.color ? [{ label: locale === "am" ? "ቀለም" : "Color", value: item.color }] : []),
+    ...(item.organization ? [{ label: "Organization", value: item.organization }] : []),
+    ...(item.employmentType ? [{ label: "Type / mode", value: item.employmentType }] : []),
+    ...(item.deadline ? [{ label: "Deadline", value: item.deadline }] : []),
     {
-      label: postType === "job" ? "Salary" : "Listed price",
-      value:
-        item.priceETB !== null
-          ? formatETB(item.priceETB)
-          : sectorMeta.emptyPriceLabel,
+      label: locale === "am" ? "የተለጠፈበት ቀን" : "Posted date",
+      value: formatPostDate(item.postedAt),
       tabular: true,
     },
-    ...(item.organization
-      ? [{ label: "Organization", value: item.organization }]
-      : []),
-    ...(item.employmentType
-      ? [{ label: "Type / mode", value: item.employmentType }]
-      : []),
-    ...(item.deadline ? [{ label: "Deadline / date", value: item.deadline }] : []),
-    ...(item.marketMedianETB
-      ? [
-          {
-            label: "Addis median",
-            value: item.dealPercentBelowMedian
-              ? `${formatETB(item.marketMedianETB)} (${item.dealPercentBelowMedian}% below avg)`
-              : formatETB(item.marketMedianETB),
-            tabular: true,
-          },
-        ]
-      : []),
-    { label: "Currency", value: "ETB — Ethiopian Birr" },
-    ...(formatConditionLabel(item.condition)
-      ? [{ label: "Condition", value: formatConditionLabel(item.condition)! }]
-      : []),
-    { label: "Availability", value: isSold ? "Sold (ተሽጧል)" : t("available") },
-    { label: "Category", value: getCategoryLabel(item.category, locale) },
-    ...(item.size ? [{ label: "Size / spec", value: item.size, tabular: true }] : []),
-    ...(item.brand ? [{ label: "Brand", value: item.brand }] : []),
-    ...(item.color ? [{ label: "Color", value: item.color }] : []),
-    ...(item.location ? [{ label: "Location", value: item.location }] : []),
-    { label: "Posted", value: formatPostDate(item.postedAt), tabular: true },
-    ...(item.viewsRaw ? [{ label: "Views", value: item.viewsRaw, tabular: true }] : []),
   ];
+
+  // Auto-parse structured Key: Value pairs from Telegram captions (e.g. Make, Model, Year, Mileage, Battery, Bank, Cash)
+  const coreKeysLower = new Set(coreDetailEntries.map((e) => e.label.toLowerCase()));
+  const coreBrandLower = (item.brand ?? "").trim().toLowerCase();
+  const parsedCaptionSpecs = parseCaptionKeyValues(item.rawCaption).filter((kv) => {
+    const k = kv.label.toLowerCase();
+    if (coreKeysLower.has(k)) return false;
+    // Avoid duplicating "Make: BYD" right next to "Brand: BYD"
+    if (k === "make" && coreBrandLower && kv.value.trim().toLowerCase() === coreBrandLower) {
+      return false;
+    }
+    return true;
+  });
+  const detailEntries: Array<{ label: string; value: string; tabular?: boolean }> = [
+    ...coreDetailEntries,
+    ...parsedCaptionSpecs.map((kv) => ({
+      label: kv.label,
+      value: kv.value,
+      tabular: /\d/.test(kv.value),
+    })),
+  ];
+  const hasRichSpecs = parsedCaptionSpecs.length >= 3;
+  const primarySpecs = detailEntries.slice(0, 6);
+  const secondarySpecs = detailEntries.slice(6);
+
+  const priceDisplay =
+    item.priceETB !== null
+      ? formatETB(item.priceETB)
+      : postType !== "product"
+        ? sectorMeta.emptyPriceLabel
+        : formatETB(null);
 
   return (
     <>
@@ -240,415 +298,634 @@ export function ProductDetailPageClient({
         channel={item.channel}
         messageId={item.messageId}
       />
+
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pt-8 md:pb-12"
+        className="mx-auto max-w-[1480px] px-3 pb-24 pt-3 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
       >
-        {/* Breadcrumb */}
-        <nav
-          aria-label="Breadcrumb"
-          className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-2"
-        >
-          <Link
-            href="/"
-            className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-ink-2 transition-colors hover:text-ink sm:min-h-0"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("backToMarketplace")}
-          </Link>
-          <span aria-hidden="true" className="text-ink-3">/</span>
-          <Link
-            href={`/s/${encodeURIComponent(item.channel)}`}
-            className="font-semibold text-accent hover:underline"
-            translate="no"
-          >
-            @{item.channel}
-          </Link>
-          <span aria-hidden="true" className="text-ink-3">/</span>
-          <Link
-            href={`/?category=${encodeURIComponent(item.category)}`}
-            className="capitalize text-ink-2 hover:text-ink hover:underline"
-          >
-            {getCategoryLabel(item.category, locale)}
-          </Link>
-        </nav>
-
-        {/* Product Detail Two-Column Card */}
-        <div className="overflow-hidden rounded-3xl border border-line bg-surface">
-          <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* Swipeable Gallery */}
-            <div className="flex flex-col bg-surface-2 lg:col-span-6 lg:border-r lg:border-line">
-              <div className="relative">
-                <div
-                  ref={trackRef}
-                  onScroll={handleGalleryScroll}
-                  className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+        {/* ================= MOBILE AMAZON PRODUCT LAYOUT (< 640px) ================= */}
+        <div className="sm:hidden">
+          {/* Sticky Section Tabs — appear after scrolling past the photos */}
+          {showSectionTabs && (
+            <nav
+              aria-label="Product sections"
+              className="sticky top-[var(--safe-top)] z-20 -mx-3 grid grid-cols-3 border-b border-line bg-surface"
+            >
+              {(
+                [
+                  ["top", locale === "am" ? "ላይ" : "Top"],
+                  ["details", locale === "am" ? "ዝርዝር" : "Details"],
+                  ["similar", locale === "am" ? "ተመሳሳይ" : "Similar"],
+                ] as const
+              ).map(([sec, label]) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => jumpToSection(sec)}
+                  className={`min-h-11 text-xs transition-colors ${
+                    activeSection === sec
+                      ? "border-b-4 border-accent font-bold text-accent"
+                      : "border-b-4 border-transparent font-medium text-ink-2"
+                  }`}
                 >
-                  {item.images.length > 0 ? (
-                    item.images.map((img, idx) => (
-                      <div
-                        key={img}
-                        className="flex aspect-[4/5] w-full shrink-0 snap-center items-center justify-center bg-surface-2"
-                      >
-                        {failedImages[idx] ? (
-                          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-3">
-                            <ImageOff className="h-8 w-8" aria-hidden="true" />
-                            <span className="text-xs">Image unavailable</span>
-                          </div>
-                        ) : (
-                          <div
-                            onMouseMove={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const x = Math.max(
-                                0,
-                                Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)
-                              );
-                              const y = Math.max(
-                                0,
-                                Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)
-                              );
-                              setHoverZoom({ active: true, x, y });
-                            }}
-                            onMouseLeave={() =>
-                              setHoverZoom((prev) => ({ ...prev, active: false }))
-                            }
-                            onClick={() => setLightboxOpen(true)}
-                            className="relative h-full w-full cursor-zoom-in overflow-hidden"
-                          >
-                            <img
-                              src={img}
-                              alt={`${item.title} — photo ${idx + 1} of ${item.images.length}`}
-                              width={800}
-                              height={1000}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setFailedImages((prev) => ({ ...prev, [idx]: true }))
-                              }
-                              style={
-                                hoverZoom.active && idx === photoIdx
-                                  ? { transformOrigin: `${hoverZoom.x}% ${hoverZoom.y}%` }
-                                  : undefined
-                              }
-                              className={`h-full w-full object-contain transition-transform duration-150 ${
-                                hoverZoom.active && idx === photoIdx
-                                  ? "md:scale-[2.15]"
-                                  : "scale-100"
-                              }`}
-                            />
-                            <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-ink/75 px-2.5 py-1 text-[11px] font-semibold text-surface backdrop-blur-sm">
-                              <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span className="hidden md:inline">Hover or tap to zoom</span>
-                              <span className="md:hidden">Tap to zoom</span>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-2 text-ink-3">
-                      <ImageOff className="h-8 w-8" aria-hidden="true" />
-                      <span className="text-xs">No photo available</span>
-                    </div>
-                  )}
-                </div>
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
 
-                {item.images.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleStep(-1)}
-                      aria-label="Previous photo"
-                      className="absolute left-3 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-card transition-colors hover:bg-surface"
-                    >
-                      <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleStep(1)}
-                      aria-label="Next photo"
-                      className="absolute right-3 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-card transition-colors hover:bg-surface"
-                    >
-                      <ChevronRight className="h-5 w-5" aria-hidden="true" />
-                    </button>
-                    <span className="absolute bottom-3 right-3 rounded-full bg-ink/80 px-2.5 py-1 text-[11px] font-semibold text-surface tabular-nums">
-                      {photoIdx + 1} / {item.images.length}
-                    </span>
-                  </>
-                )}
-              </div>
+          {/* 1. Shop row: "Visit @channel" left, views right */}
+          <div className="flex items-center justify-between gap-2 py-1 text-xs">
+            <Link
+              href={`/s/${encodeURIComponent(item.channel)}`}
+              className="inline-flex min-h-9 items-center font-medium text-accent hover:underline"
+              translate="no"
+            >
+              {locale === "am" ? `@${item.channel} ጎብኝ` : `Visit @${item.channel}`}
+            </Link>
+            {item.viewsRaw && (
+              <span className="inline-flex items-center gap-1 text-ink-3 tabular-nums">
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                {item.viewsRaw}
+              </span>
+            )}
+          </div>
 
-              {item.images.length > 1 && (
-                <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-t border-line p-3.5">
-                  {item.images.map((img, idx) => (
-                    <button
-                      key={img}
-                      type="button"
-                      onClick={() => scrollToPhoto(idx)}
-                      aria-label={`View photo ${idx + 1}`}
-                      aria-pressed={idx === photoIdx}
-                      className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition-opacity ${
-                        idx === photoIdx
-                          ? "border-accent opacity-100"
-                          : "border-transparent opacity-60 hover:opacity-100"
-                      }`}
-                    >
+          {/* 2. Title: text-[15px] text-ink-2, full, not bold */}
+          <h1 className="mt-1 text-[15px] font-normal leading-snug text-ink-2">
+            {item.title}
+          </h1>
+
+          {/* 3. Photos: full width, swipe, dots underneath + 4. Save & Share right of dots */}
+          <div className="-mx-3 mt-2">
+            <div
+              onScroll={(e) => {
+                const w = e.currentTarget.clientWidth;
+                if (w > 0) {
+                  setMobilePhotoIdx(Math.round(e.currentTarget.scrollLeft / w));
+                }
+              }}
+              className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+            >
+              {item.images.length > 0 ? (
+                item.images.map((src, n) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => {
+                      setPhotoIdx(n);
+                      setLightboxOpen(true);
+                    }}
+                    className="relative aspect-[3/4] w-full shrink-0 snap-center bg-surface-2"
+                  >
+                    {failedImages[n] ? (
+                      <span className="flex h-full w-full items-center justify-center text-xs text-ink-3">
+                        No photo
+                      </span>
+                    ) : (
                       <img
-                        src={img}
-                        alt=""
-                        width={64}
-                        height={64}
+                        src={src}
+                        alt={`${item.title}, photo ${n + 1}`}
                         referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedImages((prev) => ({ ...prev, [n]: true }))
+                        }
                         className="h-full w-full object-cover"
                       />
-                    </button>
-                  ))}
+                    )}
+                    {isSold && n === 0 && (
+                      <span
+                        className="absolute left-3 top-3 rounded bg-ink px-2.5 py-1 text-xs font-semibold text-surface"
+                        lang="am"
+                      >
+                        ተሽጧል
+                      </span>
+                    )}
+                  </button>
+                ))
+              ) : (
+                <div className="flex aspect-[3/4] w-full items-center justify-center bg-surface-2 text-xs text-ink-3">
+                  No photo
                 </div>
               )}
             </div>
 
-            {/* Product Details & Conversion Column */}
-            <div className="flex flex-col gap-5 p-5 sm:p-7 lg:col-span-6">
+            {/* Dots centered + Save & Share icons on the right */}
+            <div
+              ref={mobileGallerySentinelRef}
+              className="flex items-center justify-between px-3 py-2"
+            >
+              <div className="w-20" aria-hidden="true" />
+              <div className="flex items-center justify-center gap-2" aria-hidden="true">
+                {item.images.length > 1 &&
+                  item.images.map((src, n) => (
+                    <span
+                      key={src}
+                      className={`h-2 w-2 rounded-full ${
+                        n === mobilePhotoIdx ? "bg-ink" : "bg-line-strong"
+                      }`}
+                    />
+                  ))}
+              </div>
+              <div className="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  aria-pressed={saved}
+                  onClick={() => toggleSave(item)}
+                  aria-label={saved ? t("savedItem") : t("saveItem")}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-2"
+                >
+                  <Bookmark
+                    className={`h-5 w-5 ${saved ? "fill-accent text-accent" : "text-ink"}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleNativeShare()}
+                  aria-label="Share listing"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-2"
+                >
+                  <Share2 className="h-5 w-5 text-ink" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 5. Price: text-3xl font-medium */}
+          <div className="mt-1 flex flex-wrap items-baseline gap-2">
+            <p className="text-3xl font-medium tabular-nums text-ink">
+              {priceDisplay}
+            </p>
+            {item.priceDropPercent && item.previousPriceETB ? (
+              <>
+                <span className="text-sm text-ink-3 line-through tabular-nums">
+                  {formatETB(item.previousPriceETB)}
+                </span>
+                <span className="rounded bg-accent px-2 py-0.5 text-xs font-semibold text-accent-ink tabular-nums">
+                  -{item.priceDropPercent}%
+                </span>
+              </>
+            ) : item.dealPercentBelowMedian ? (
+              <span className="rounded bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent tabular-nums">
+                -{item.dealPercentBelowMedian}% avg
+              </span>
+            ) : null}
+          </div>
+
+          {/* 6. Size box (only if the listing has a size) */}
+          {item.size && (
+            <div className="mt-4">
+              <p className="mb-1.5 text-xs font-bold text-ink">
+                {locale === "am" ? "መጠን" : "Size"}
+              </p>
+              <span className="inline-flex min-h-16 min-w-20 items-center justify-center rounded-xl border-2 border-accent bg-accent-soft px-4 text-base font-bold tabular-nums text-ink">
+                {item.size}
+              </span>
+            </div>
+          )}
+
+          {/* 7. Details: structured Key:Value Specification Box */}
+          <section
+            id="product-details-section"
+            className="mt-6 scroll-mt-16 border-t border-line pt-4"
+          >
+            <h2 className="text-base font-bold text-ink">
+              {locale === "am" ? "ዝርዝር መረጃ" : "Specifications"}
+            </h2>
+            <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line">
+              {primarySpecs.map((row) => (
+                <div key={row.label} className="min-w-0 bg-surface px-3 py-2.5">
+                  <dt className="text-[11px] font-bold text-ink">{row.label}</dt>
+                  <dd
+                    className={`mt-0.5 break-words text-xs text-ink-2 ${
+                      row.tabular ? "tabular-nums" : ""
+                    }`}
+                  >
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {secondarySpecs.length > 0 && (
+              <dl className="mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line">
+                {secondarySpecs.map((row) => (
+                  <div key={row.label} className="min-w-0 bg-surface-2/60 px-2 py-1.5">
+                    <dt className="truncate text-[10px] font-semibold text-ink-3">
+                      {row.label}
+                    </dt>
+                    <dd
+                      className={`truncate text-[11px] font-medium text-ink ${
+                        row.tabular ? "tabular-nums" : ""
+                      }`}
+                    >
+                      {row.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+
+          {/* Compact Seller Panel */}
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3.5">
+            <Link
+              href={`/s/${encodeURIComponent(item.channel)}`}
+              className="min-w-0 flex-1"
+            >
+              <p className="truncate text-sm font-bold text-ink" translate="no">
+                @{item.channel}
+              </p>
+              <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
+                {typeof shop?.trustScore === "number"
+                  ? `Trust ${shop.trustScore}/100 · `
+                  : ""}
+                {shop ? `${shop.availableCount} ${t("headerAvailable")}` : "Telegram shop"}
+              </p>
+            </Link>
+            <FollowButton channel={item.channel} compact />
+          </div>
+
+          {/* 8. Seller notes (collapsed accordion when structured specs already extracted to avoid repetition) */}
+          {item.rawCaption && (
+            <section className="mt-5">
+              {hasRichSpecs ? (
+                <details className="overflow-hidden rounded-xl border border-line bg-surface">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between bg-surface-2 px-3.5 py-2.5 text-xs font-bold text-ink">
+                    <span>
+                      {locale === "am" ? "ሙሉ የሻጭ ማስታወሻ" : "View full seller notes"}
+                    </span>
+                    <span className="text-[11px] font-medium text-ink-3">
+                      {locale === "am" ? "ክፈት" : "Expand"}
+                    </span>
+                  </summary>
+                  <div className="border-t border-line p-3.5">
+                    <p className="whitespace-pre-line break-words text-sm leading-relaxed text-ink-2">
+                      {item.rawCaption}
+                    </p>
+                  </div>
+                </details>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-line bg-surface">
+                  <div className="border-b border-line bg-surface-2 px-3.5 py-2.5">
+                    <h2 className="text-xs font-bold text-ink">
+                      {locale === "am" ? "የሻጭ ማስታወሻ" : "Seller notes"}
+                    </h2>
+                  </div>
+                  <div className="p-3.5">
+                    <p
+                      className={`whitespace-pre-line break-words text-sm leading-relaxed text-ink-2 ${
+                        descExpanded ? "" : "line-clamp-8"
+                      }`}
+                    >
+                      {item.rawCaption}
+                    </p>
+                    {item.rawCaption.length > 220 && (
+                      <button
+                        type="button"
+                        onClick={() => setDescExpanded((prev) => !prev)}
+                        className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent hover:underline"
+                      >
+                        {descExpanded
+                          ? locale === "am"
+                            ? "ትንሽ አሳይ"
+                            : "See less"
+                          : locale === "am"
+                            ? "ተጨማሪ አሳይ"
+                            : "See more"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Report sold & Copy ref utility row */}
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => void handleCopyRef()}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3.5 text-xs font-medium text-ink-2"
+            >
+              {refCopied ? (
+                <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {refCopied ? t("linkCopied") : t("copyRef")}
+            </button>
+            <button
+              type="button"
+              disabled={isSold || isReportingSold}
+              onClick={() => void handleReportSold()}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3.5 text-xs font-medium text-ink-2 disabled:opacity-60"
+            >
+              {isReportingSold ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isSold ? t("markedSold") : t("reportSold")}
+            </button>
+          </div>
+        </div>
+
+        {/* ================= DESKTOP / TABLET 3-COLUMN ALIBABA×AMAZON LAYOUT (>= 640px) ================= */}
+        <div className="hidden sm:block">
+          {/* Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-2"
+          >
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 font-semibold text-ink-2 transition-colors hover:text-ink"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("backToMarketplace")}
+            </Link>
+            <span aria-hidden="true" className="text-ink-3">/</span>
+            <Link
+              href={`/s/${encodeURIComponent(item.channel)}`}
+              className="font-semibold text-accent hover:underline"
+              translate="no"
+            >
+              @{item.channel}
+            </Link>
+            <span aria-hidden="true" className="text-ink-3">/</span>
+            <Link
+              href={`/?category=${encodeURIComponent(item.category)}`}
+              className="capitalize text-ink-2 hover:text-ink hover:underline"
+            >
+              {getCategoryLabel(item.category, locale)}
+            </Link>
+          </nav>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,6.5fr)_minmax(0,4.5fr)_330px] lg:items-start lg:gap-8">
+            {/* Col 1: Vertical Thumbnail Strip + Large Edge-to-Edge Desktop Gallery + Seller Trust Card */}
+            <div className="space-y-4">
+              <div className="flex gap-3.5">
+                {item.images.length > 1 && (
+                  <div className="no-scrollbar flex max-h-[640px] w-20 shrink-0 flex-col gap-2.5 overflow-y-auto">
+                    {item.images.map((img, idx) => (
+                      <button
+                        key={img}
+                        type="button"
+                        onClick={() => scrollToPhoto(idx)}
+                        aria-label={`View photo ${idx + 1}`}
+                        aria-pressed={idx === photoIdx}
+                        className={`h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition-opacity ${
+                          idx === photoIdx
+                            ? "border-accent opacity-100"
+                            : "border-line opacity-65 hover:opacity-100"
+                        }`}
+                      >
+                        <img
+                          src={img}
+                          alt=""
+                          width={80}
+                          height={80}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-line bg-surface-2">
+                  <div
+                    ref={trackRef}
+                    onScroll={handleGalleryScroll}
+                    className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+                  >
+                    {item.images.length > 0 ? (
+                      item.images.map((img, idx) => (
+                        <div
+                          key={img}
+                          className="flex aspect-square w-full shrink-0 snap-center items-center justify-center bg-surface-2"
+                        >
+                          {failedImages[idx] ? (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-3">
+                              <ImageOff className="h-8 w-8" aria-hidden="true" />
+                              <span className="text-xs">Image unavailable</span>
+                            </div>
+                          ) : (
+                            <div
+                              onMouseMove={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const x = Math.max(
+                                  0,
+                                  Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)
+                                );
+                                const y = Math.max(
+                                  0,
+                                  Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)
+                                );
+                                setHoverZoom({ active: true, x, y });
+                              }}
+                              onMouseLeave={() =>
+                                setHoverZoom((prev) => ({ ...prev, active: false }))
+                              }
+                              onClick={() => setLightboxOpen(true)}
+                              className="relative h-full w-full cursor-zoom-in overflow-hidden"
+                            >
+                              <img
+                                src={img}
+                                alt={`${item.title} — photo ${idx + 1} of ${item.images.length}`}
+                                width={800}
+                                height={800}
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedImages((prev) => ({ ...prev, [idx]: true }))
+                                }
+                                style={
+                                  hoverZoom.active && idx === photoIdx
+                                    ? { transformOrigin: `${hoverZoom.x}% ${hoverZoom.y}%` }
+                                    : undefined
+                                }
+                                className={`h-full w-full object-cover transition-transform duration-150 ${
+                                  hoverZoom.active && idx === photoIdx
+                                    ? "scale-[2.15]"
+                                    : "scale-100"
+                                }`}
+                              />
+                              <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-ink/75 px-2.5 py-1 text-[11px] font-semibold text-surface backdrop-blur-sm">
+                                <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hover or click to zoom
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ))
+                    ) : (
+                      <div className="flex aspect-square w-full flex-col items-center justify-center gap-2 text-ink-3">
+                        <ImageOff className="h-8 w-8" aria-hidden="true" />
+                        <span className="text-xs">No photo available</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {item.images.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleStep(-1)}
+                        aria-label="Previous photo"
+                        className="absolute left-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-card hover:bg-surface"
+                      >
+                        <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStep(1)}
+                        aria-label="Next photo"
+                        className="absolute right-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-card hover:bg-surface"
+                      >
+                        <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Alibaba-Style Merchant Summary Card under Gallery */}
+              <div className="panel flex items-center justify-between gap-3">
+                <Link
+                  href={`/s/${encodeURIComponent(item.channel)}`}
+                  className="group flex min-w-0 flex-1 items-center gap-3"
+                >
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-line bg-surface-2">
+                    {shop?.previewImage ? (
+                      <img
+                        src={shop.previewImage}
+                        alt={shop.name}
+                        width={48}
+                        height={48}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-xs font-bold uppercase text-accent">
+                        {item.channel.slice(0, 2)}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="truncate text-sm font-bold text-ink group-hover:text-accent"
+                        translate="no"
+                      >
+                        @{item.channel}
+                      </span>
+                      {typeof shop?.trustScore === "number" && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent tabular-nums">
+                          <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                          {shop.trustScore}/100
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
+                      {shop ? `${shop.availableCount} ${t("headerAvailable")}` : "Telegram shop"}
+                      {recencyLabel ? ` · ${recencyLabel}` : ""}
+                    </p>
+                  </div>
+                </Link>
+                <FollowButton channel={item.channel} compact />
+              </div>
+            </div>
+
+            {/* Col 2: Center Details, Attributes Grid & Caption */}
+            <div className="space-y-5">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   {isSold ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-3 py-1 text-xs font-semibold text-danger">
-                      {locale === "en" && <span>Sold · </span>}
-                      <span lang="am">ተሽጧል</span>
+                    <span className="rounded bg-ink px-2.5 py-0.5 text-xs font-semibold text-surface" lang="am">
+                      ተሽጧል
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 rounded-full bg-accent"
-                      />
+                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
                       {t("available")}
                     </span>
                   )}
-                  <span className="rounded-full border border-line bg-surface-2 px-3 py-1 text-xs font-medium capitalize text-ink-2">
-                    {item.subCategory ?? getCategoryLabel(item.category, locale)}
+                  <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink-2">
+                    {getSectorLabel(postType, locale)}
                   </span>
+                  {item.viewsRaw && (
+                    <span className="inline-flex items-center gap-1 text-xs text-ink-3 tabular-nums">
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      {item.viewsRaw}
+                    </span>
+                  )}
                 </div>
 
-                <h1 className="mt-3 text-balance font-display text-2xl font-semibold leading-tight tracking-tight text-ink sm:text-3xl">
+                <h1 className="mt-2.5 text-xl font-bold leading-snug text-ink lg:text-2xl">
                   {item.title}
                 </h1>
 
-                <div className="mt-2.5 flex flex-wrap items-baseline gap-2.5">
-                  <p className="font-display text-3xl font-bold text-ink tabular-nums">
-                    {formatETB(item.priceETB)}
+                <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
+                  <p className="text-3xl font-bold tabular-nums text-ink">
+                    {priceDisplay}
                   </p>
                   {item.priceDropPercent && item.previousPriceETB ? (
                     <>
                       <span className="text-sm text-ink-3 line-through tabular-nums">
                         {formatETB(item.previousPriceETB)}
                       </span>
-                      <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
-                        Price drop -{item.priceDropPercent}%
+                      <span className="rounded bg-accent px-2 py-0.5 text-xs font-bold text-accent-ink tabular-nums">
+                        -{item.priceDropPercent}%
                       </span>
                     </>
                   ) : item.dealPercentBelowMedian ? (
-                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-bold text-accent tabular-nums">
-                      Great deal · {item.dealPercentBelowMedian}% below Addis avg
+                    <span className="rounded bg-accent-soft px-2 py-0.5 text-xs font-bold text-accent tabular-nums">
+                      {item.dealPercentBelowMedian}% below Addis avg
                     </span>
                   ) : null}
                 </div>
               </div>
 
-              {/* Desktop / Tablet Primary CTAs */}
-              <div className="hidden flex-wrap items-center gap-2.5 md:flex">
-                <a
-                  href={item.postUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    trackEvent({
-                      type: "telegram_click",
-                      channel: item.channel,
-                      messageId: item.messageId,
-                    });
-                    openExternal(item.postUrl);
-                  }}
-                  className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
-                >
-                  {postType === "product" ? t("openOnTelegram") : sectorMeta.ctaLabel}
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                </a>
+              {item.size && (
+                <div>
+                  <p className="mb-1.5 text-xs font-bold text-ink">Size</p>
+                  <span className="inline-flex min-h-12 min-w-16 items-center justify-center rounded-xl border-2 border-accent bg-accent-soft px-4 text-sm font-bold tabular-nums text-ink">
+                    {item.size}
+                  </span>
+                </div>
+              )}
 
-                {canMakeOffer && (
-                  <button
-                    type="button"
-                    onClick={() => setOfferModalOpen(true)}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-gold/40 bg-gold-soft px-4 text-sm font-semibold text-gold transition-colors hover:bg-gold/15"
-                  >
-                    <Handshake className="h-4 w-4" aria-hidden="true" />
-                    {locale === "am" ? "ዋጋ ድርድር" : "Make Offer"}
-                  </button>
-                )}
-
-                {item.applyUrl && (
-                  <a
-                    href={item.applyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
-                  >
-                    Direct link
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                )}
-
-                <button
-                  type="button"
-                  aria-pressed={saved}
-                  onClick={() => toggleSave(item)}
-                  className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
-                    saved
-                      ? "border-accent/40 bg-accent-soft text-accent"
-                      : "border-line bg-surface-2 text-ink hover:border-line-strong"
-                  }`}
-                >
-                  <Bookmark
-                    className={`h-4 w-4 ${saved ? "fill-accent" : ""}`}
-                    aria-hidden="true"
-                  />
-                  {saved ? t("savedItem") : t("saveItem")}
-                </button>
-              </div>
-
-              {/* Direct Share Row (WhatsApp, Telegram, Copy Link) */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleShareTelegram}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:text-accent"
-                >
-                  <Send className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                  {t("shareTelegram")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShareWhatsApp}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:text-accent"
-                >
-                  <MessageCircle className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                  {t("shareWhatsApp")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLink()}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
-                >
-                  {linkCopied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                      {t("linkCopied")}
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t("copyLink")}
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  disabled={isReportingSold || isSold}
-                  onClick={() => void handleReportSold()}
-                  className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-danger hover:text-danger disabled:cursor-default disabled:opacity-60"
-                >
-                  {isReportingSold ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {isSold ? t("markedSold") : t("reportSold")}
-                </button>
-              </div>
-
-              {/* Seller Trust Card + 1-Tap Follow */}
-              <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-2/60 p-3.5">
-                <Link
-                  href={`/s/${encodeURIComponent(item.channel)}`}
-                  className="group flex min-w-0 flex-1 items-center gap-3.5"
-                >
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
-                    {shop?.previewImage ? (
-                      <img
-                        src={shop.previewImage}
-                        alt={shop.name}
-                        width={56}
-                        height={56}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-sm font-bold uppercase text-accent">
-                        {item.channel.slice(0, 2)}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p
-                        className="truncate text-sm font-semibold text-ink group-hover:text-accent"
-                        translate="no"
-                      >
-                        @{item.channel}
-                      </p>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          shop?.claimed
-                            ? "bg-gold-soft text-gold"
-                            : "bg-accent-soft text-accent"
-                        }`}
-                      >
-                        {shop?.claimed ? t("sellerVerified") : t("sellerAutoSynced")}
-                      </span>
-                      {typeof shop?.trustScore === "number" && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink tabular-nums">
-                          <ShieldCheck className="h-3 w-3 text-accent" aria-hidden="true" />
-                          {shop.trustScore}/100
-                        </span>
-                      )}
-                      {recencyLabel && (
-                        <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-2">
-                          {recencyLabel}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
-                      {shop ? (
-                        <>
-                          {shop.availableCount} {t("headerAvailable")} ·{" "}
-                          {shop.soldCount} {t("sold").toLowerCase()}
-                        </>
-                      ) : (
-                        "Public Telegram storefront"
-                      )}
-                    </p>
-                  </div>
-                </Link>
-
-                <FollowButton channel={item.channel} compact />
-              </div>
-
-              {/* Specifications Table */}
+              {/* Alibaba Key Attributes: 6 major specs + compact 3-col micro-grid for extra specs */}
               <div>
-                <h2 className="mb-2 text-xs font-semibold text-ink-2">
+                <h2 className="mb-2 text-sm font-bold text-ink">
                   {t("specsTitle")}
                 </h2>
-                <div className="overflow-hidden rounded-xl border border-line">
-                  <dl className="divide-y divide-line text-sm">
-                    {specRows.map((row) => (
-                      <div
-                        key={row.label}
-                        className="flex items-center justify-between gap-4 bg-surface px-3.5 py-2.5 odd:bg-surface-2/60"
+                <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line">
+                  {primarySpecs.map((row) => (
+                    <div key={row.label} className="bg-surface px-3.5 py-2.5">
+                      <dt className="text-[11px] font-medium text-ink-3">
+                        {row.label}
+                      </dt>
+                      <dd
+                        className={`mt-0.5 truncate text-xs font-semibold text-ink ${
+                          row.tabular ? "tabular-nums" : ""
+                        }`}
                       >
-                        <dt className="text-xs text-ink-2">{row.label}</dt>
+                        {row.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {secondarySpecs.length > 0 && (
+                  <dl className="mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line">
+                    {secondarySpecs.map((row) => (
+                      <div key={row.label} className="min-w-0 bg-surface-2/60 px-2.5 py-1.5">
+                        <dt className="truncate text-[10px] font-medium text-ink-3">
+                          {row.label}
+                        </dt>
                         <dd
-                          className={`text-right text-xs font-semibold text-ink ${
+                          title={row.value}
+                          className={`truncate text-[11px] font-semibold text-ink ${
                             row.tabular ? "tabular-nums" : ""
                           }`}
                         >
@@ -657,77 +934,180 @@ export function ProductDetailPageClient({
                       </div>
                     ))}
                   </dl>
-                </div>
+                )}
               </div>
 
-              {/* Original Caption */}
-              <div className="rounded-xl border border-line bg-surface-2 p-4">
-                <p className="text-xs font-semibold text-ink-2">
-                  {t("originalCaption")}
-                </p>
-                <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">
-                  {item.rawCaption || "No caption text provided."}
-                </p>
-              </div>
+              {/* Seller Notes on Desktop (collapsible when structured specs already extracted) */}
+              {item.rawCaption && (
+                hasRichSpecs ? (
+                  <details className="overflow-hidden rounded-xl border border-line bg-surface">
+                    <summary className="flex cursor-pointer items-center justify-between bg-surface-2 px-4 py-3 text-xs font-bold text-ink">
+                      <span>
+                        {locale === "am" ? "ሙሉ የሻጭ ማስታወሻ" : "View full seller notes"}
+                      </span>
+                      <span className="text-[11px] font-medium text-ink-3">
+                        {locale === "am" ? "ክፈት" : "Expand"}
+                      </span>
+                    </summary>
+                    <div className="border-t border-line p-4">
+                      <p className="whitespace-pre-line break-words text-xs leading-relaxed text-ink-2">
+                        {item.rawCaption}
+                      </p>
+                    </div>
+                  </details>
+                ) : (
+                  <div className="overflow-hidden rounded-xl border border-line bg-surface">
+                    <div className="border-b border-line bg-surface-2 px-4 py-2.5">
+                      <h2 className="text-xs font-bold text-ink">
+                        {locale === "am" ? "የሻጭ ማስታወሻ" : "Seller notes"}
+                      </h2>
+                    </div>
+                    <div className="p-4">
+                      <p className="whitespace-pre-line break-words text-xs leading-relaxed text-ink-2">
+                        {item.rawCaption}
+                      </p>
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
 
-              {/* Reference & AI Attribution */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <p className="text-[11px] text-ink-3">{t("listingRef")}</p>
-                  <p
-                    className="truncate text-xs font-semibold text-ink tabular-nums"
-                    translate="no"
-                  >
-                    @{item.channel}/{item.messageId}
+            {/* Col 3: Sticky Alibaba×Amazon Right Action Buy Box */}
+            <aside className="panel space-y-4 lg:sticky lg:top-24">
+              <div className="space-y-2 border-b border-line pb-3.5 text-xs text-ink-2">
+                <p className="text-sm font-bold text-ink tabular-nums">
+                  {priceDisplay}
+                </p>
+                {item.location && (
+                  <p className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    <span>Pickup / delivery around {item.location}</span>
                   </p>
-                </div>
+                )}
+                <p className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span>Direct deal on Telegram — zero commission</span>
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <a
+                  href={item.postUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openTelegramPost();
+                  }}
+                  className="btn-primary w-full"
+                >
+                  {postType === "product" ? t("openOnTelegram") : sectorMeta.ctaLabel}
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+
                 <button
                   type="button"
-                  onClick={() => void handleCopyRef()}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
+                  disabled={!canMakeOffer}
+                  onClick={() => setOfferModalOpen(true)}
+                  className="btn-outline w-full disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  {refCopied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                      {t("linkCopied")}
-                    </>
+                  <Handshake className="h-4 w-4" aria-hidden="true" />
+                  {locale === "am" ? "ዋጋ ድርድር" : "Make Offer"}
+                </button>
+
+                {item.applyUrl && (
+                  <a
+                    href={item.applyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-outline w-full"
+                  >
+                    Direct link
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-3.5">
+                <button
+                  type="button"
+                  aria-pressed={saved}
+                  onClick={() => toggleSave(item)}
+                  className={`inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                    saved
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-line bg-surface-2 text-ink hover:border-line-strong"
+                  }`}
+                >
+                  <Bookmark
+                    className={`h-3.5 w-3.5 ${saved ? "fill-accent" : ""}`}
+                    aria-hidden="true"
+                  />
+                  {saved ? t("savedItem") : t("saveItem")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareTelegram}
+                  aria-label={t("shareTelegram")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface-2 text-ink hover:border-line-strong hover:text-accent"
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  aria-label={t("shareWhatsApp")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface-2 text-ink hover:border-line-strong hover:text-accent"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink()}
+                  aria-label={t("copyLink")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface-2 text-ink hover:border-line-strong"
+                >
+                  {linkCopied ? (
+                    <Check className="h-4 w-4 text-accent" aria-hidden="true" />
                   ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t("copyRef")}
-                    </>
+                    <Copy className="h-4 w-4" aria-hidden="true" />
                   )}
                 </button>
               </div>
 
-              <p className="inline-flex items-center gap-1.5 text-xs text-ink-3">
-                <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                {item.aiExtracted
-                  ? "Structured automatically with multimodal Gemini AI"
-                  : "Parsed from public post caption"}
-              </p>
-            </div>
+              <div className="flex items-center justify-between border-t border-line pt-3 text-[11px] text-ink-3">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyRef()}
+                  className="hover:text-ink hover:underline"
+                >
+                  {refCopied ? t("linkCopied") : `Ref #${item.messageId}`}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSold || isReportingSold}
+                  onClick={() => void handleReportSold()}
+                  className="inline-flex items-center gap-1 hover:text-danger disabled:opacity-50"
+                >
+                  <Flag className="h-3 w-3" aria-hidden="true" />
+                  {isSold ? t("markedSold") : t("reportSold")}
+                </button>
+              </div>
+            </aside>
           </div>
         </div>
 
-        {/* Similar Items Recommendation Strip */}
+        {/* 9. Similar Products: same 2-column Amazon mobile cards, 3/4/5-column desktop */}
         {similarItems.length > 0 && (
           <section
+            id="similar-items-section"
             aria-labelledby="similar-items-heading"
-            className="mt-10 sm:mt-12"
+            className="mt-8 scroll-mt-16 border-t border-line pt-6 sm:mt-12"
           >
             <div className="mb-4 flex items-center justify-between gap-2">
-              <div>
-                <h2
-                  id="similar-items-heading"
-                  className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl"
-                >
-                  {t("similarItemsTitle")}
-                </h2>
-                <p className="mt-0.5 text-xs text-ink-2">
-                  {t("similarItemsSub")}
-                </p>
-              </div>
+              <h2 id="similar-items-heading" className="section-title">
+                {t("similarItemsTitle")}
+              </h2>
               <Link
                 href={`/?category=${encodeURIComponent(item.category)}`}
                 className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-accent hover:underline"
@@ -737,7 +1117,7 @@ export function ProductDetailPageClient({
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {similarItems.map((similar) => (
                 <ProductCard
                   key={similar.id}
@@ -751,66 +1131,31 @@ export function ProductDetailPageClient({
         )}
       </main>
 
-      {/* Mobile Sticky Bottom Action Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 pb-[calc(0.75rem+var(--safe-bottom))] pt-3 backdrop-blur-md md:hidden">
-        <div className="mx-auto flex max-w-7xl items-center gap-2">
-          <a
-            href={item.postUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => {
-              e.preventDefault();
-              trackEvent({
-                type: "telegram_click",
-                channel: item.channel,
-                messageId: item.messageId,
-              });
-              openExternal(item.postUrl);
-            }}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
-          >
-            {t("openOnTelegram")}
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
+      {/* Mobile / Tablet Fixed Bottom Bar: Make offer + Open in Telegram (the only 2 large buttons) */}
+      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-line bg-surface p-3 pb-[calc(0.75rem+var(--safe-bottom))] lg:hidden">
+        <button
+          type="button"
+          disabled={!canMakeOffer}
+          onClick={() => setOfferModalOpen(true)}
+          className="btn-outline flex-1 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          {locale === "am" ? "ዋጋ ድርድር" : "Make offer"}
+        </button>
 
-          {canMakeOffer && (
-            <button
-              type="button"
-              onClick={() => setOfferModalOpen(true)}
-              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-gold-soft px-3.5 text-xs font-semibold text-gold"
-            >
-              <Handshake className="h-4 w-4" aria-hidden="true" />
-              <span>{locale === "am" ? "ድርድር" : "Offer"}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            aria-pressed={saved}
-            onClick={() => toggleSave(item)}
-            aria-label={saved ? t("savedItem") : t("saveItem")}
-            className={`inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border transition-colors ${
-              saved
-                ? "border-accent/40 bg-accent-soft text-accent"
-                : "border-line bg-surface-2 text-ink"
-            }`}
-          >
-            <Bookmark
-              className={`h-4 w-4 ${saved ? "fill-accent" : ""}`}
-              aria-hidden="true"
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleNativeShare()}
-            aria-label="Share this listing"
-            className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 text-ink"
-          >
-            <Share2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+        <a
+          href={item.postUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => {
+            e.preventDefault();
+            openTelegramPost();
+          }}
+          className="btn-primary flex-1"
+        >
+          {postType === "product" ? t("openOnTelegram") : sectorMeta.ctaLabel}
+        </a>
       </div>
+
       <ImageLightbox
         open={lightboxOpen}
         images={item.images}
