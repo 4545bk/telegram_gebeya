@@ -1478,6 +1478,32 @@ async function runSyncPass(
     };
   };
 
+  // Prioritize channels queued via /admin Dead-Letter Replay (P57)
+  let queuedHandles: string[] = [];
+  if (mongo) {
+    try {
+      const queuedDocs = await mongo.db
+        .collection<{ channel: string }>("sync_queue")
+        .find({ status: "queued" })
+        .sort({ requestedAt: 1 })
+        .limit(50)
+        .toArray();
+      queuedHandles = queuedDocs.map((d) => normalizeHandle(d.channel)).filter(Boolean);
+      if (queuedHandles.length > 0) {
+        const queuedSet = new Set(queuedHandles);
+        channels = [
+          ...queuedHandles,
+          ...channels.filter((ch) => !queuedSet.has(ch)),
+        ];
+        console.log(
+          `[queue] Prioritizing ${queuedHandles.length} replayed channel(s): ${queuedHandles.join(", ")}`
+        );
+      }
+    } catch {
+      // Ignore optional queue read errors
+    }
+  }
+
   // Bounded worker pool (default concurrency=1 keeps strict sequential behavior; --concurrency=2..4 scales to 1,000+ channels)
   let nextIdx = 0;
   const workerCount = Math.min(options.concurrency, channels.length);
@@ -1494,6 +1520,16 @@ async function runSyncPass(
       }
     })
   );
+
+  if (mongo && queuedHandles.length > 0) {
+    await mongo.db
+      .collection("sync_queue")
+      .updateMany(
+        { channel: { $in: queuedHandles }, status: "queued" },
+        { $set: { status: "processed", processedAt: new Date() } }
+      )
+      .catch(() => undefined);
+  }
 
   const snapshot = Array.from(localCache.values())
     .filter((item) => !inactive.has(item.channel))

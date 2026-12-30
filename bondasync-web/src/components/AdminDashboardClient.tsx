@@ -87,6 +87,25 @@ interface AdminOverview {
   };
 }
 
+interface DeepHealthSnapshot {
+  status: "healthy" | "degraded" | "down";
+  totalCheckMs: number;
+  mongo: { connected: boolean; latencyMs: number | null };
+  r2: { configured: boolean; reachable: boolean | null; latencyMs: number | null };
+  cache: { mode: string };
+  catalog: {
+    activeShops: number;
+    indexedListings: number;
+    failingChannels: number;
+    queuedReplays: number;
+  };
+  worker: {
+    lastJobMode: string | null;
+    workerLagMinutes: number | null;
+    lastJobErrorCount: number;
+  };
+}
+
 interface AdminDashboardClientProps {
   configured: boolean;
   initialAuthenticated: boolean;
@@ -102,6 +121,8 @@ export function AdminDashboardClient({
   const [authBusy, setAuthBusy] = useState(false);
 
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [deepHealth, setDeepHealth] = useState<DeepHealthSnapshot | null>(null);
+  const [replayFeedback, setReplayFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -133,6 +154,13 @@ export function AdminDashboardClient({
       }
       const data = (await res.json()) as AdminOverview;
       setOverview(data);
+
+      fetch("/api/health/deep", { cache: "no-store" })
+        .then((r) => (r.ok ? (r.json() as Promise<DeepHealthSnapshot>) : null))
+        .then((h) => {
+          if (h) setDeepHealth(h);
+        })
+        .catch(() => undefined);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Failed to load dashboard");
     } finally {
@@ -248,6 +276,32 @@ export function AdminDashboardClient({
         }
         setMagicLinkInfo({ channel, url: data.loginUrl, copied });
       }
+    } finally {
+      setMutatingShop(null);
+    }
+  };
+
+  const replayDeadLetters = async (payload: { channel?: string; replayAll?: boolean }) => {
+    setMutatingShop(payload.channel ?? "__replay_all__");
+    setReplayFeedback(null);
+    try {
+      const res = await fetch("/api/admin/dead-letters/replay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        replayedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setReplayFeedback(data.error ?? "Replay failed.");
+        return;
+      }
+      setReplayFeedback(
+        `Replayed ${data.replayedCount ?? 0} channel(s) and prioritized them in the next sync queue.`
+      );
+      await fetchOverview();
     } finally {
       setMutatingShop(null);
     }
@@ -381,6 +435,120 @@ export function AdminDashboardClient({
         >
           {loadError}
         </div>
+      )}
+
+      {/* Deep Health Observability Strip (P58) */}
+      {deepHealth && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold uppercase ${
+                deepHealth.status === "healthy"
+                  ? "bg-accent-soft text-accent"
+                  : deepHealth.status === "degraded"
+                    ? "bg-gold-soft text-gold"
+                    : "bg-danger-soft text-danger"
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+              System {deepHealth.status}
+            </span>
+            <span className="text-ink-2 tabular-nums">
+              Atlas:{" "}
+              <strong className="text-ink">
+                {deepHealth.mongo.latencyMs ?? "—"}ms
+              </strong>
+            </span>
+            <span className="text-ink-2 tabular-nums">
+              Worker lag:{" "}
+              <strong className="text-ink">
+                {deepHealth.worker.workerLagMinutes !== null
+                  ? `${deepHealth.worker.workerLagMinutes}m`
+                  : "—"}
+              </strong>
+            </span>
+            <span className="text-ink-2">
+              Cache:{" "}
+              <strong className="text-ink">{deepHealth.cache.mode}</strong>
+            </span>
+            {deepHealth.catalog.queuedReplays > 0 && (
+              <span className="rounded-full bg-gold-soft px-2 py-0.5 font-semibold text-gold tabular-nums">
+                {deepHealth.catalog.queuedReplays} queued replays
+              </span>
+            )}
+          </div>
+          <a
+            href="/api/health/deep"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-accent hover:underline"
+          >
+            Inspect JSON →
+          </a>
+        </div>
+      )}
+
+      {/* Dead-Letter & Cooldown Replay Queue (P57) */}
+      {unhealthyCount > 0 && (
+        <section className="mb-6 rounded-3xl border border-danger/30 bg-surface p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="inline-flex items-center gap-2 font-display text-base font-semibold text-ink">
+                <RefreshCw className="h-4 w-4 text-danger" aria-hidden="true" />
+                Dead-Letter &amp; Cooldown Queue ({unhealthyCount} channels)
+              </h2>
+              <p className="mt-0.5 text-xs text-ink-2">
+                Channels temporarily cooled down after transient Telegram errors. Replay
+                them to reset health and prioritize in the next ingest run.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={mutatingShop === "__replay_all__"}
+              onClick={() => void replayDeadLetters({ replayAll: true })}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Replay all failed ({unhealthyCount})
+            </button>
+          </div>
+          {replayFeedback && (
+            <p role="status" className="mt-3 text-xs font-semibold text-accent">
+              {replayFeedback}
+            </p>
+          )}
+          <ul className="mt-3 divide-y divide-line">
+            {shops
+              .filter((s) => s.consecutiveFailures > 0)
+              .slice(0, 8)
+              .map((s) => (
+                <li
+                  key={s.channel}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-semibold text-ink" translate="no">
+                      @{s.channel}
+                    </span>{" "}
+                    <span className="text-danger tabular-nums">
+                      ({s.consecutiveFailures} fails)
+                    </span>
+                    {s.lastError && (
+                      <p className="truncate text-[11px] text-ink-3">{s.lastError}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={mutatingShop === s.channel}
+                    onClick={() => void replayDeadLetters({ channel: s.channel })}
+                    className="inline-flex min-h-9 items-center rounded-lg border border-accent/30 bg-accent-soft px-3 text-[11px] font-semibold text-accent hover:bg-accent hover:text-accent-ink disabled:opacity-60"
+                  >
+                    Replay now
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </section>
       )}
 
       {/* Top KPI Row */}
