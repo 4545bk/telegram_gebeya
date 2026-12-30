@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Bookmark, Flame, Heart, ImageOff, Loader2, Sparkles } from "lucide-react";
 import type { FeedItem, FeedMode, FeedResponse } from "@/lib/feed";
-import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
 import { readTasteProfile, subscribeTasteProfile } from "@/lib/taste";
 import { formatETB, formatPostDate } from "./categories";
@@ -28,7 +27,11 @@ export function DiscoveryFeedSection({ initialDrops }: DiscoveryFeedSectionProps
     initialDrops.map((item) => ({
       item,
       score: 0,
-      reason: "Fresh drop",
+      reason: item.priceDropPercent
+        ? `-${item.priceDropPercent}% drop`
+        : item.dealPercentBelowMedian
+          ? `-${item.dealPercentBelowMedian}% avg`
+          : "",
     }))
   );
 
@@ -76,7 +79,15 @@ export function DiscoveryFeedSection({ initialDrops }: DiscoveryFeedSectionProps
       const taste = readTasteProfile();
       if (taste.signalCount === 0 && taste.followedChannels.length === 0) {
         setFeedItems(
-          initialDrops.map((item) => ({ item, score: 0, reason: "Fresh drop" }))
+          initialDrops.map((item) => ({
+            item,
+            score: 0,
+            reason: item.priceDropPercent
+              ? `-${item.priceDropPercent}% drop`
+              : item.dealPercentBelowMedian
+                ? `-${item.dealPercentBelowMedian}% avg`
+                : "",
+          }))
         );
         setPersonalized(false);
         return;
@@ -159,8 +170,8 @@ export function DiscoveryFeedSection({ initialDrops }: DiscoveryFeedSectionProps
         <span className="text-xs text-ink-3">
           {mode === "for_you" && personalized
             ? locale === "am"
-              ? "በፍላጎትዎ የተመረጡ"
-              : "Personalized from your taste"
+              ? "ከተለያዩ የአዲስ አበባ ሱቆች የተመረጡ"
+              : "Top ranked picks across Addis shops"
             : mode === "trending"
               ? locale === "am"
                 ? "በአዲስ አበባ ብዙ የታዩ"
@@ -237,9 +248,11 @@ export function DiscoveryFeedSection({ initialDrops }: DiscoveryFeedSectionProps
                     </div>
                   )}
 
-                  <span className="absolute left-2 top-2 max-w-[130px] truncate rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-ink backdrop-blur-sm">
-                    {reason || getCategoryLabel(item.category, locale)}
-                  </span>
+                  {reason && (
+                    <span className="absolute left-2 top-2 max-w-[130px] truncate rounded-full bg-gold-soft px-2 py-0.5 text-[10px] font-bold text-gold tabular-nums backdrop-blur-sm">
+                      {reason}
+                    </span>
+                  )}
                 </Link>
 
                 <button

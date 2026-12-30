@@ -21,6 +21,7 @@ import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
   buildFacets,
   expandTokens,
+  interleaveDiverseCatalog,
   isWithinEditDistanceOne,
   parseSmartQuery,
   parseViewsCount,
@@ -416,5 +417,40 @@ describe("Trust Engine, Semantic Search & Multi-Region Cache (P54-P56)", () => {
     clearMemoryCache();
     const miss = await getCachedJson("test:phase6a");
     expect(miss).toBeNull();
+  });
+});
+
+describe("Multi-Shop Diversity Interleaver & Silent Cross-Store Feed (UI-1)", () => {
+  it("prevents a single shop from taking consecutive cards or 2 rows in global All mode", () => {
+    const entries = [
+      { item: makeItem({ id: "a1", channel: "shop_a" }), score: 100 },
+      { item: makeItem({ id: "a2", channel: "shop_a" }), score: 99 },
+      { item: makeItem({ id: "a3", channel: "shop_a" }), score: 98 },
+      { item: makeItem({ id: "b1", channel: "shop_b" }), score: 90 },
+      { item: makeItem({ id: "c1", channel: "shop_c" }), score: 85 },
+      { item: makeItem({ id: "d1", channel: "shop_d" }), score: 80 },
+      { item: makeItem({ id: "e1", channel: "shop_e" }), score: 75 },
+      { item: makeItem({ id: "f1", channel: "shop_f" }), score: 70 },
+    ];
+    const mixed = interleaveDiverseCatalog(entries, 6);
+    expect(mixed.length).toBe(entries.length);
+    const firstSixChannels = mixed.slice(0, 6).map((e) => e.item.channel);
+    expect(new Set(firstSixChannels).size).toBe(6);
+  });
+
+  it("excludes text-only jobs from default visual discovery feed and omits 'Because you browse' labels", () => {
+    const pool = [
+      makeItem({ id: "job-1", channel: "hahujobs", postType: "job", images: [] }),
+      makeItem({ id: "p-1", channel: "shop1", category: "phones", priceETB: 45000 }),
+      makeItem({ id: "p-2", channel: "shop2", category: "phones", priceETB: 46000 }),
+    ];
+    const feed = rankPersonalizedFeed(
+      pool,
+      { categories: { phones: 20 } },
+      "for_you",
+      6
+    );
+    expect(feed.some((f) => f.item.id === "job-1")).toBe(false);
+    expect(feed.every((f) => !f.reason.includes("Because you browse"))).toBe(true);
   });
 });

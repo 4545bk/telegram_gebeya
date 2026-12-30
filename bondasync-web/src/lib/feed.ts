@@ -56,7 +56,14 @@ export function rankPersonalizedFeed(
     Object.keys(sectorWeights).length > 0 ||
     Object.keys(categoryWeights).length > 0;
 
-  const activePool = pool.filter((item) => item.status === "available");
+  const activePool = pool.filter((item) => {
+    if (item.status !== "available") return false;
+    if (mode === "following") return true;
+    // Keep visual shopping discovery crisp — hide Jobs, Opportunities, Education & text-only posts
+    const sec = item.postType ?? "product";
+    if (sec === "job" || sec === "opportunity" || sec === "education") return false;
+    return item.images.length > 0;
+  });
 
   if (mode === "following") {
     if (followedSet.size === 0) return [];
@@ -81,10 +88,10 @@ export function rankPersonalizedFeed(
     if (mode === "trending" || !hasTaste) {
       const total = engagement * 1.45 + freshness * 1.15;
       const reason = item.priceDropPercent
-        ? `Price drop -${item.priceDropPercent}%`
-        : parseViewsCount(item.viewsRaw) >= 1000
-          ? "Trending in Addis"
-          : "Fresh pick";
+        ? `-${item.priceDropPercent}% drop`
+        : item.dealPercentBelowMedian
+          ? `-${item.dealPercentBelowMedian}% avg`
+          : "";
       return { item, score: total, reason };
     }
 
@@ -110,31 +117,34 @@ export function rankPersonalizedFeed(
     const total =
       sectorAff + catAff + locAff + followBoost + priceBoost + engagement + freshness;
 
-    let reason = "Picked for you";
-    if (isFollowed) reason = `From @${item.channel}`;
-    else if (item.priceDropPercent) reason = `Price drop -${item.priceDropPercent}%`;
-    else if (catAff >= 10 && item.location && locAff >= 4)
-      reason = `${item.category} in ${item.location}`;
-    else if (catAff >= 10) reason = `Because you browse ${item.category}`;
-    else if (sector !== "product" && sectorAff >= 10) reason = `Matches your ${sector} interest`;
-    else if (parseViewsCount(item.viewsRaw) >= 1000) reason = "Trending in Addis";
+    // UI-1.4: Silent cross-store ranking — only show real quantitative discount pills (zero "Because you browse" chatter)
+    const reason = item.priceDropPercent
+      ? `-${item.priceDropPercent}% drop`
+      : item.dealPercentBelowMedian
+        ? `-${item.dealPercentBelowMedian}% avg`
+        : "";
 
     return { item, score: total, reason };
   });
 
   scored.sort((a, b) => b.score - a.score);
 
-  // Enforce diversity: max 2 items per channel inside the discovery rail so 1 shop never dominates
+  // Enforce strong cross-store variety: pass 1 picks strictly 1 item per store, pass 2 fills up to 2 if pool is small
   const selected: FeedItem[] = [];
+  const selectedIds = new Set<string>();
   const channelCounts = new Map<string, number>();
 
-  for (const entry of scored) {
-    if (selected.length >= limit) break;
-    const ch = entry.item.channel;
-    const count = channelCounts.get(ch) ?? 0;
-    if (count >= 2) continue;
-    channelCounts.set(ch, count + 1);
-    selected.push(entry);
+  for (const maxPerShop of [1, 2]) {
+    for (const entry of scored) {
+      if (selected.length >= limit) break;
+      if (selectedIds.has(entry.item.id)) continue;
+      const ch = entry.item.channel;
+      const count = channelCounts.get(ch) ?? 0;
+      if (count >= maxPerShop) continue;
+      channelCounts.set(ch, count + 1);
+      selectedIds.add(entry.item.id);
+      selected.push(entry);
+    }
   }
 
   return selected;

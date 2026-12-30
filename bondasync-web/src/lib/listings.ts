@@ -460,13 +460,20 @@ export function buildShopSummaries(
     );
 }
 
-const CATALOG_CACHE_TTL_MS = 30_000;
+const CATALOG_FRESH_TTL_MS = 90_000; // 90s fresh
+const CATALOG_STALE_TTL_MS = 15 * 60_000; // 15m instant stale-while-revalidate
+
+interface CatalogCacheEntry {
+  freshUntil: number;
+  staleUntil: number;
+  data: CatalogLoadResult;
+}
 
 declare global {
   // eslint-disable-next-line no-var
-  var __tgCatalogCache:
-    | Map<string, { expiresAt: number; data: CatalogLoadResult }>
-    | undefined;
+  var __tgCatalogCache: Map<string, CatalogCacheEntry> | undefined;
+  // eslint-disable-next-line no-var
+  var __tgCatalogInFlight: Map<string, Promise<CatalogLoadResult>> | undefined;
 }
 
 function getCatalogCache() {
@@ -476,29 +483,24 @@ function getCatalogCache() {
   return globalThis.__tgCatalogCache;
 }
 
+function getCatalogInFlight() {
+  if (!globalThis.__tgCatalogInFlight) {
+    globalThis.__tgCatalogInFlight = new Map();
+  }
+  return globalThis.__tgCatalogInFlight;
+}
+
 export function invalidateCatalogCache(): void {
   globalThis.__tgCatalogCache?.clear();
+  globalThis.__tgCatalogInFlight?.clear();
   clearMemoryCache();
 }
 
-export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadResult> {
-  const targetChannel = filterChannel?.trim().toLowerCase();
-  const cacheKey = targetChannel || "__all__";
+async function fetchCatalogFresh(
+  targetChannel: string | undefined,
+  cacheKey: string
+): Promise<CatalogLoadResult> {
   const cache = getCatalogCache();
-  const cached = cache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now() && !cached.data.dbError) {
-    return cached.data;
-  }
-
-  const distributedHit = await getCachedJson<CatalogLoadResult>(`catalog:v1:${cacheKey}`);
-  if (distributedHit && !distributedHit.dbError) {
-    cache.set(cacheKey, {
-      expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
-      data: distributedHit,
-    });
-    return distributedHit;
-  }
-
   let db = null;
   let dbError: string | undefined;
   try {
@@ -527,12 +529,79 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         isActive?: boolean;
       }>("shops");
 
-      const activeShops = await shopsCol
-        .find({
-          isActive: { $ne: false },
-          ...(targetChannel ? { telegramHandle: targetChannel } : {}),
-        })
-        .toArray();
+      const productsCol = db.collection<RawIngestRecord>("products");
+
+      // Run shops + products queries IN PARALLEL with slim field projection (cuts Atlas RTT in half!)
+      const [activeShops, rawDocs] = await Promise.all([
+        shopsCol
+          .find(
+            {
+              isActive: { $ne: false },
+              ...(targetChannel ? { telegramHandle: targetChannel } : {}),
+            },
+            {
+              projection: {
+                telegramHandle: 1,
+                name: 1,
+                bio: 1,
+                phone: 1,
+                location: 1,
+                deliveryNote: 1,
+                announcement: 1,
+                businessHours: 1,
+                claimed: 1,
+                featured: 1,
+                syncMode: 1,
+                botConnected: 1,
+              },
+            }
+          )
+          .toArray(),
+        productsCol
+          .find(
+            {
+              ...(targetChannel ? { channel: targetChannel } : {}),
+              isProduct: { $ne: false },
+              archived: { $ne: true },
+            },
+            {
+              projection: {
+                aiExtracted: 1,
+                channel: 1,
+                messageId: 1,
+                postUrl: 1,
+                rawCaption: 1,
+                postedAt: 1,
+                viewsRaw: 1,
+                images: 1,
+                sourcePhotoCount: 1,
+                postType: 1,
+                title: 1,
+                category: 1,
+                subCategory: 1,
+                size: 1,
+                brand: 1,
+                color: 1,
+                condition: 1,
+                priceETB: 1,
+                priceHistory: 1,
+                currency: 1,
+                phone: 1,
+                location: 1,
+                organization: 1,
+                deadline: 1,
+                employmentType: 1,
+                applyUrl: 1,
+                status: 1,
+                pinned: 1,
+                soldReports: 1,
+              },
+            }
+          )
+          .sort({ postedAt: -1, messageId: -1 })
+          .limit(targetChannel ? 250 : 2000)
+          .toArray(),
+      ]);
 
       const activeHandles = new Set(activeShops.map((s) => s.telegramHandle.toLowerCase()));
       const shopMetaMap = new Map(
@@ -557,16 +626,9 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         return { items: [], shops: [], dataSource: "mongodb" };
       }
 
-      const productsCol = db.collection<RawIngestRecord>("products");
-      const docs = await productsCol
-        .find({
-          channel: { $in: Array.from(activeHandles) },
-          isProduct: { $ne: false },
-          archived: { $ne: true },
-        })
-        .sort({ postedAt: -1, messageId: -1 })
-        .limit(targetChannel ? 250 : 2000)
-        .toArray();
+      const docs = targetChannel
+        ? rawDocs
+        : rawDocs.filter((d) => activeHandles.has(String(d.channel ?? "").toLowerCase()));
 
       const items = annotateMarketDeals(docs.map(normalizeRecord));
       const result: CatalogLoadResult = {
@@ -574,11 +636,13 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
         shops: buildShopSummaries(items, shopMetaMap),
         dataSource: "mongodb",
       };
+      const now = Date.now();
       cache.set(cacheKey, {
-        expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+        freshUntil: now + CATALOG_FRESH_TTL_MS,
+        staleUntil: now + CATALOG_STALE_TTL_MS,
         data: result,
       });
-      void setCachedJson(`catalog:v1:${cacheKey}`, result, 30);
+      void setCachedJson(`catalog:v1:${cacheKey}`, result, 90);
       return result;
     } catch (error) {
       dbError = error instanceof Error ? error.message : "Database query failed";
@@ -625,14 +689,68 @@ export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadRe
       });
 
     const annotated = annotateMarketDeals(items);
-    return {
+    const jsonResult: CatalogLoadResult = {
       items: annotated,
       shops: buildShopSummaries(annotated),
       dataSource: "json",
     };
+    const now = Date.now();
+    cache.set(cacheKey, {
+      freshUntil: now + CATALOG_FRESH_TTL_MS,
+      staleUntil: now + CATALOG_STALE_TTL_MS,
+      data: jsonResult,
+    });
+    return jsonResult;
   } catch {
     return { items: [], shops: [], dataSource: "json" };
   }
+}
+
+export async function loadCatalog(filterChannel?: string): Promise<CatalogLoadResult> {
+  const targetChannel = filterChannel?.trim().toLowerCase();
+  const cacheKey = targetChannel || "__all__";
+  const cache = getCatalogCache();
+  const inFlight = getCatalogInFlight();
+  const now = Date.now();
+  const cached = cache.get(cacheKey);
+
+  // 1. Fresh hit: instant <1ms return
+  if (cached && cached.freshUntil > now && !cached.data.dbError) {
+    return cached.data;
+  }
+
+  // 2. Stale-While-Revalidate hit: instant <1ms return + 1 deduplicated background refresh!
+  if (cached && cached.staleUntil > now && !cached.data.dbError) {
+    if (!inFlight.has(cacheKey)) {
+      const bg = fetchCatalogFresh(targetChannel, cacheKey).finally(() => {
+        inFlight.delete(cacheKey);
+      });
+      inFlight.set(cacheKey, bg);
+    }
+    return cached.data;
+  }
+
+  // 3. Deduplicate concurrent cold starts
+  const existingPromise = inFlight.get(cacheKey);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const distributedHit = await getCachedJson<CatalogLoadResult>(`catalog:v1:${cacheKey}`);
+  if (distributedHit && !distributedHit.dbError) {
+    cache.set(cacheKey, {
+      freshUntil: now + CATALOG_FRESH_TTL_MS,
+      staleUntil: now + CATALOG_STALE_TTL_MS,
+      data: distributedHit,
+    });
+    return distributedHit;
+  }
+
+  const promise = fetchCatalogFresh(targetChannel, cacheKey).finally(() => {
+    inFlight.delete(cacheKey);
+  });
+  inFlight.set(cacheKey, promise);
+  return promise;
 }
 
 export interface ProductDetailResult {

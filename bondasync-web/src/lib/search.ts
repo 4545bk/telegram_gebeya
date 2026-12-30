@@ -483,6 +483,55 @@ async function tryMongoPushdownTotalCount(
   }
 }
 
+const EXPLICIT_TEXT_SECTOR_QUERY_REGEX =
+  /\b(?:job|jobs|vacancy|vacancies|hiring|career|careers|salary|remote|internship|scholarship|fellowship|grant|opportunity|opportunities|course|training|bootcamp|tutor)\b|ስራ|ቅጥር|ስኮላርሺፕ|ኮርስ/i;
+
+const NON_SHOPPING_SECTORS = new Set(["job", "opportunity", "education"]);
+
+/**
+ * UI-1.3: Sliding-window Cross-Shop Diversity Interleaver.
+ * Ensures no single Telegram channel dominates consecutive cards or 2 rows in global "All" browse,
+ * while gracefully relaxing the window if fewer distinct channels remain so zero items are lost.
+ */
+export function interleaveDiverseCatalog<T extends { item: CatalogItem; score: number }>(
+  entries: T[],
+  windowSize = 6
+): T[] {
+  if (entries.length <= 2) return entries;
+
+  const remaining = [...entries];
+  const output: T[] = [];
+  const recentChannels: string[] = [];
+
+  while (remaining.length > 0) {
+    let pickIdx = -1;
+    const lookback = Math.min(windowSize, recentChannels.length);
+
+    for (let w = lookback; w >= 1 && pickIdx === -1; w--) {
+      const blocked = new Set(recentChannels.slice(-w));
+      const scanCap = Math.min(remaining.length, 48);
+      for (let i = 0; i < scanCap; i++) {
+        const ch = remaining[i]!.item.channel;
+        if (!blocked.has(ch)) {
+          pickIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (pickIdx === -1) pickIdx = 0;
+    const [picked] = remaining.splice(pickIdx, 1);
+    if (!picked) break;
+    output.push(picked);
+    recentChannels.push(picked.item.channel);
+    if (recentChannels.length > windowSize * 2) {
+      recentChannels.shift();
+    }
+  }
+
+  return output;
+}
+
 export async function searchCatalog(params: SearchQuery = {}): Promise<SearchResponse> {
   const shopScope =
     params.shop && params.shop !== "all" ? params.shop.trim().toLowerCase() : undefined;
@@ -539,10 +588,18 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
 
   const nowMs = Date.now();
   const scored: Array<{ item: CatalogItem; score: number }> = [];
+  const explicitTextQuery = Boolean(rawQ && EXPLICIT_TEXT_SECTOR_QUERY_REGEX.test(rawQ));
+  const shoppingDefaultMode = !shopScope && !sector && !explicitTextQuery;
 
   for (const item of allItems) {
     const itemSector = item.postType ?? "product";
     if (sector && itemSector !== sector) continue;
+    // UI-1.2: Default "All" view is clean visual shopping — hide Jobs, Opportunities, Education & text-only notices unless explicitly asked!
+    if (shoppingDefaultMode) {
+      if (NON_SHOPPING_SECTORS.has(itemSector) || item.images.length === 0) {
+        continue;
+      }
+    }
     // Keep Shopping photo grid strictly visual (skip broken/imageless physical product posts)
     if (sector === "product" && item.images.length === 0) continue;
     if (mode && (item.employmentType ?? "").toLowerCase() !== mode) continue;
@@ -605,8 +662,14 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     return timeB - timeA || b.item.messageId - a.item.messageId;
   });
 
+  // UI-1.3: Mix shops cleanly across rows in global "All" / multi-shop browse so 1 shop never dominates 2 rows
+  const ordered =
+    !shopScope && (effectiveSort === "newest" || effectiveSort === "relevance")
+      ? interleaveDiverseCatalog(scored, 6)
+      : scored;
+
   // If the in-memory warm window hit its 2,000-doc ceiling on an unfiltered browse, verify exact DB total
-  let total = scored.length;
+  let total = ordered.length;
   if (allItems.length >= 2000 && !rawQ && !sector && !category && !shopScope && !availableOnly) {
     const exact = await tryMongoPushdownTotalCount({
       isProduct: { $ne: false },
@@ -620,7 +683,7 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const safePage = Math.min(Math.floor(cursor / limit) + 1, totalPages);
   const safeCursor = (safePage - 1) * limit;
-  const pageItems = scored.slice(safeCursor, safeCursor + limit).map((entry) => entry.item);
+  const pageItems = ordered.slice(safeCursor, safeCursor + limit).map((entry) => entry.item);
   const nextCursor =
     safeCursor + pageItems.length < total ? safeCursor + pageItems.length : null;
 
