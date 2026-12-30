@@ -34,7 +34,7 @@ interface HomeShowcaseProps {
   priceDrops?: CatalogItem[];
   totalCatalogCount: number;
   categoryCount: number;
-  showcase: CategoryShowcaseData;
+  showcase?: CategoryShowcaseData;
   isLandingView?: boolean;
 }
 
@@ -60,6 +60,11 @@ export function HomeShowcase({
   showcase,
   isLandingView = true,
 }: HomeShowcaseProps) {
+  const safeShowcase: CategoryShowcaseData = showcase ?? {
+    forYou: [],
+    byCategory: {},
+    spotlight: [],
+  };
   const { locale, t } = useLanguage();
   const router = useRouter();
 
@@ -344,7 +349,7 @@ export function HomeShowcase({
 
           {/* Cols 2–4: 3 Alibaba "Frequently Searched" Spotlight Photo Cards */}
           <div className="grid grid-cols-3 gap-3 md:col-span-6">
-            {showcase.spotlight.slice(0, 3).map((spot) => (
+            {safeShowcase.spotlight.slice(0, 3).map((spot) => (
               <Link
                 key={spot.category}
                 href={`/?category=${encodeURIComponent(spot.category)}#catalog-section`}
@@ -582,7 +587,7 @@ export function HomeShowcase({
         open={megaOpen}
         initialCategory={megaCategory}
         onClose={() => setMegaOpen(false)}
-        showcase={showcase}
+        showcase={safeShowcase}
       />
     </>
   );
