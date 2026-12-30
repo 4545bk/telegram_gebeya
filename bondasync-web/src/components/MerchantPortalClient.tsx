@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Handshake,
   Loader2,
   LogOut,
   Megaphone,
@@ -18,12 +19,23 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Sparkles,
   Store,
   Tag,
+  TrendingUp,
   X,
   Zap,
 } from "lucide-react";
 import { CATEGORY_META, formatETB } from "./categories";
+import {
+  MerchantAnalyticsTab,
+  MerchantBoostTab,
+  MerchantInboxTab,
+  type MerchantBoostRow,
+  type MerchantDailyPoint,
+  type MerchantOfferRow,
+  type MerchantTopProductRow,
+} from "./MerchantProTabs";
 import { SECTOR_META, SECTOR_ORDER } from "./sectors";
 import type { Category, Condition, PostType } from "@/lib/listings";
 
@@ -38,6 +50,7 @@ interface MerchantShop {
   businessHours: string;
   claimed: boolean;
   featured: boolean;
+  featuredUntil?: string | null;
   botConnected: boolean;
   isActive: boolean;
   lastSyncedAt: string | null;
@@ -68,6 +81,8 @@ interface MerchantOverview {
   channel: string;
   shop: MerchantShop;
   products: MerchantProduct[];
+  offers?: MerchantOfferRow[];
+  boostRequests?: MerchantBoostRow[];
   insights: {
     last7Days: {
       shopViews: number;
@@ -81,6 +96,8 @@ interface MerchantOverview {
       telegramClicks: number;
       ctrPercent: number;
     };
+    dailySeries?: MerchantDailyPoint[];
+    topProducts?: MerchantTopProductRow[];
   };
 }
 
@@ -90,7 +107,7 @@ interface MerchantPortalClientProps {
   botUsername: string | null;
 }
 
-type ActiveTab = "inventory" | "publish" | "branding";
+type ActiveTab = "inventory" | "inbox" | "publish" | "analytics" | "boost" | "branding";
 type InventoryFilter = "all" | "available" | "sold" | "hidden";
 
 const CATEGORY_LIST = Object.keys(CATEGORY_META) as Category[];
@@ -458,6 +475,10 @@ export function MerchantPortalClient({
 
   const shop = overview?.shop;
   const kpi7 = overview?.insights.last7Days;
+  const offers = overview?.offers ?? [];
+  const pendingOffersCount = offers.filter((o) => o.status === "pending").length;
+  const closedOffersCount = offers.filter((o) => o.status === "closed_sold").length;
+  const boostRequests = overview?.boostRequests ?? [];
 
   return (
     <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
@@ -602,6 +623,25 @@ export function MerchantPortalClient({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "inbox"}
+          onClick={() => setActiveTab("inbox")}
+          className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors ${
+            activeTab === "inbox"
+              ? "bg-accent text-accent-ink"
+              : "border border-line bg-surface text-ink-2 hover:text-ink"
+          }`}
+        >
+          <Handshake className="h-4 w-4" aria-hidden="true" />
+          Offers Inbox ({offers.length})
+          {pendingOffersCount > 0 && (
+            <span className="rounded-full bg-gold px-1.5 py-0.5 text-[10px] font-bold text-surface tabular-nums">
+              {pendingOffersCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "publish"}
           onClick={() => setActiveTab("publish")}
           className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors ${
@@ -612,6 +652,34 @@ export function MerchantPortalClient({
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Publish Listing
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "analytics"}
+          onClick={() => setActiveTab("analytics")}
+          className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors ${
+            activeTab === "analytics"
+              ? "bg-accent text-accent-ink"
+              : "border border-line bg-surface text-ink-2 hover:text-ink"
+          }`}
+        >
+          <TrendingUp className="h-4 w-4" aria-hidden="true" />
+          Pro Analytics
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "boost"}
+          onClick={() => setActiveTab("boost")}
+          className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors ${
+            activeTab === "boost"
+              ? "bg-accent text-accent-ink"
+              : "border border-line bg-surface text-ink-2 hover:text-ink"
+          }`}
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          Boost Store
         </button>
         <button
           type="button"
@@ -1405,6 +1473,44 @@ export function MerchantPortalClient({
             </button>
           </form>
         </section>
+      )}
+
+      {/* TAB: OFFERS INBOX (P50) */}
+      {activeTab === "inbox" && (
+        <MerchantInboxTab
+          channel={channel}
+          offers={offers}
+          onUpdated={fetchOverview}
+        />
+      )}
+
+      {/* TAB: PRO ANALYTICS (P51) */}
+      {activeTab === "analytics" && (
+        <MerchantAnalyticsTab
+          channel={channel}
+          last30Days={
+            overview?.insights.last30Days ?? {
+              shopViews: 0,
+              productViews: 0,
+              telegramClicks: 0,
+              ctrPercent: 0,
+            }
+          }
+          dailySeries={overview?.insights.dailySeries ?? []}
+          topProducts={overview?.insights.topProducts ?? []}
+          totalOffers={offers.length}
+          closedOffers={closedOffersCount}
+        />
+      )}
+
+      {/* TAB: SELF-SERVE BOOSTS (P52) */}
+      {activeTab === "boost" && (
+        <MerchantBoostTab
+          featured={shop?.featured === true}
+          featuredUntil={shop?.featuredUntil ?? null}
+          boostRequests={boostRequests}
+          onSubmitted={fetchOverview}
+        />
       )}
     </main>
   );

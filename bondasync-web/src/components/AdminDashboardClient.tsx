@@ -62,9 +62,22 @@ interface DiscoveredChannelRow {
   totalPosts: number;
 }
 
+interface PendingBoostRow {
+  boostId: string;
+  channel: string;
+  planLabel: string;
+  amountETB: number;
+  durationDays: number;
+  paymentMethod: string;
+  receiptRef: string;
+  note: string | null;
+  createdAt: string | null;
+}
+
 interface AdminOverview {
   shops: AdminShopRow[];
   pendingClaims: AdminShopRow[];
+  pendingBoosts?: PendingBoostRow[];
   recentSyncJobs: SyncJobRow[];
   discoveredChannels?: DiscoveredChannelRow[];
   analytics7d: {
@@ -714,6 +727,93 @@ export function AdminDashboardClient({
           </table>
         </div>
       </section>
+
+      {/* Pending Boost Requests (P52) */}
+      {overview?.pendingBoosts && overview.pendingBoosts.length > 0 && (
+        <section className="mt-6 rounded-3xl border border-gold/40 bg-surface p-5">
+          <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <Star className="h-4 w-4 text-gold" aria-hidden="true" />
+            Pending Featured Boost Requests ({overview.pendingBoosts.length})
+          </h2>
+          <p className="mt-1 text-xs text-ink-2">
+            Verify the Telebirr / Chapa / CBE receipt reference below and click Approve to
+            activate the Featured Storefront placement automatically.
+          </p>
+          <ul className="mt-4 divide-y divide-line">
+            {overview.pendingBoosts.map((boost) => (
+              <li
+                key={boost.boostId}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">
+                    <span translate="no">@{boost.channel}</span> · {boost.planLabel} (
+                    <span className="tabular-nums">
+                      {boost.amountETB.toLocaleString("en-US")} ETB
+                    </span>
+                    )
+                  </p>
+                  <p className="text-ink-2">
+                    Method: <strong className="uppercase text-ink">{boost.paymentMethod}</strong> ·
+                    Ref: <strong className="font-mono text-ink">{boost.receiptRef}</strong>
+                    {boost.note ? ` · "${boost.note}"` : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={mutatingShop === boost.boostId}
+                    onClick={async () => {
+                      setMutatingShop(boost.boostId);
+                      try {
+                        await fetch(
+                          `/api/admin/boosts/${encodeURIComponent(boost.boostId)}`,
+                          {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "approve" }),
+                          }
+                        );
+                        await fetchOverview();
+                      } finally {
+                        setMutatingShop(null);
+                      }
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Approve &amp; Feature
+                  </button>
+                  <button
+                    type="button"
+                    disabled={mutatingShop === boost.boostId}
+                    onClick={async () => {
+                      setMutatingShop(boost.boostId);
+                      try {
+                        await fetch(
+                          `/api/admin/boosts/${encodeURIComponent(boost.boostId)}`,
+                          {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "reject" }),
+                          }
+                        );
+                        await fetchOverview();
+                      } finally {
+                        setMutatingShop(null);
+                      }
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-danger/30 bg-danger-soft px-3 text-xs font-semibold text-danger disabled:opacity-60"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Reject
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Discovered Channels Queue (from bun run discover) */}
       {overview?.discoveredChannels && overview.discoveredChannels.length > 0 && (

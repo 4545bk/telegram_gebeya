@@ -12,6 +12,7 @@ import {
   Copy,
   ExternalLink,
   Flag,
+  Handshake,
   ImageOff,
   Loader2,
   MessageCircle,
@@ -32,6 +33,7 @@ import { formatConditionLabel, formatETB, formatPostDate, formatRecencyLabel } f
 import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
 import { useLanguage } from "./LanguageProvider";
+import { MakeOfferModal } from "./MakeOfferModal";
 import { ProductCard } from "./ProductCard";
 import { getSectorLabel, SECTOR_META } from "./sectors";
 import { useWatchlist } from "./WatchlistProvider";
@@ -59,6 +61,7 @@ export function ProductDetailPageClient({
     y: 50,
   });
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [refCopied, setRefCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [reportedSold, setReportedSold] = useState(item.status === "sold");
@@ -180,6 +183,12 @@ export function ProductDetailPageClient({
 
   const postType = item.postType ?? "product";
   const sectorMeta = SECTOR_META[postType];
+  const canMakeOffer =
+    !isSold &&
+    (postType === "product" ||
+      postType === "real_estate" ||
+      postType === "service" ||
+      postType === "fitness");
 
   const specRows: Array<{ label: string; value: string; tabular?: boolean }> = [
     { label: "Sector", value: getSectorLabel(postType, locale) },
@@ -465,6 +474,17 @@ export function ProductDetailPageClient({
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </a>
 
+                {canMakeOffer && (
+                  <button
+                    type="button"
+                    onClick={() => setOfferModalOpen(true)}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-gold/40 bg-gold-soft px-4 text-sm font-semibold text-gold transition-colors hover:bg-gold/15"
+                  >
+                    <Handshake className="h-4 w-4" aria-hidden="true" />
+                    {locale === "am" ? "ዋጋ ድርድር" : "Make Offer"}
+                  </button>
+                )}
+
                 {item.applyUrl && (
                   <a
                     href={item.applyUrl}
@@ -746,6 +766,17 @@ export function ProductDetailPageClient({
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
           </a>
 
+          {canMakeOffer && (
+            <button
+              type="button"
+              onClick={() => setOfferModalOpen(true)}
+              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-gold-soft px-3.5 text-xs font-semibold text-gold"
+            >
+              <Handshake className="h-4 w-4" aria-hidden="true" />
+              <span>{locale === "am" ? "ድርድር" : "Offer"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             aria-pressed={saved}
@@ -779,6 +810,11 @@ export function ProductDetailPageClient({
         title={item.title}
         initialIndex={photoIdx}
         onClose={() => setLightboxOpen(false)}
+      />
+      <MakeOfferModal
+        open={offerModalOpen}
+        item={item}
+        onClose={() => setOfferModalOpen(false)}
       />
     </>
   );

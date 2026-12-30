@@ -19,7 +19,7 @@ export async function GET() {
       );
     }
 
-    const [shopDocs, productCounts, syncJobs, discoveredDocs, analytics7d] = await Promise.all([
+    const [shopDocs, productCounts, syncJobs, discoveredDocs, boostDocs, analytics7d] = await Promise.all([
       db
         .collection<{
           telegramHandle: string;
@@ -73,6 +73,24 @@ export async function GET() {
         }>("discovered_channels")
         .find({})
         .sort({ commerceScore: -1 })
+        .limit(20)
+        .toArray(),
+      db
+        .collection<{
+          boostId: string;
+          channel: string;
+          plan: string;
+          planLabel?: string;
+          amountETB: number;
+          durationDays?: number;
+          paymentMethod: string;
+          receiptRef: string;
+          note?: string | null;
+          status: string;
+          createdAt?: Date | string | null;
+        }>("boost_requests")
+        .find({ status: "pending" })
+        .sort({ createdAt: -1 })
         .limit(20)
         .toArray(),
       getGlobalAnalyticsSummary(7),
@@ -140,9 +158,22 @@ export async function GET() {
         totalPosts: d.totalPosts ?? 0,
       }));
 
+    const pendingBoosts = boostDocs.map((b) => ({
+      boostId: b.boostId,
+      channel: b.channel,
+      planLabel: b.planLabel ?? b.plan,
+      amountETB: b.amountETB,
+      durationDays: b.durationDays ?? 7,
+      paymentMethod: b.paymentMethod,
+      receiptRef: b.receiptRef,
+      note: b.note ?? null,
+      createdAt: b.createdAt ? new Date(b.createdAt).toISOString() : null,
+    }));
+
     return NextResponse.json({
       shops,
       pendingClaims,
+      pendingBoosts,
       recentSyncJobs,
       discoveredChannels,
       analytics7d,

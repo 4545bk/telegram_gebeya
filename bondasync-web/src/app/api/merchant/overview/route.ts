@@ -16,6 +16,7 @@ interface MerchantShopDoc {
   businessHours?: string | null;
   claimed?: boolean;
   featured?: boolean;
+  featuredUntil?: Date | string | null;
   botConnected?: boolean;
   syncMode?: string;
   isActive?: boolean;
@@ -44,6 +45,37 @@ interface MerchantProductDoc {
   soldReports?: number;
 }
 
+interface OfferDoc {
+  offerId: string;
+  channel: string;
+  messageId: number;
+  productTitle?: string;
+  listedPriceETB?: number | null;
+  offeredPriceETB: number;
+  buyerName?: string | null;
+  buyerContact: string;
+  note?: string | null;
+  status?: string;
+  counterPriceETB?: number | null;
+  merchantNote?: string | null;
+  createdAt?: Date | string | null;
+  updatedAt?: Date | string | null;
+}
+
+interface BoostDoc {
+  boostId: string;
+  channel: string;
+  plan: string;
+  planLabel?: string;
+  amountETB: number;
+  durationDays?: number;
+  paymentMethod: string;
+  receiptRef: string;
+  note?: string | null;
+  status: string;
+  createdAt?: Date | string | null;
+}
+
 function toIso(val: Date | string | null | undefined): string | null {
   if (!val) return null;
   if (val instanceof Date) return val.toISOString();
@@ -64,13 +96,25 @@ export async function GET() {
     );
   }
 
-  const [shopDoc, productDocs, insights] = await Promise.all([
+  const [shopDoc, productDocs, offerDocs, boostDocs, insights] = await Promise.all([
     db.collection<MerchantShopDoc>("shops").findOne({ telegramHandle: channel }),
     db
       .collection<MerchantProductDoc>("products")
       .find({ channel, isProduct: { $ne: false } })
       .sort({ pinned: -1, postedAt: -1, messageId: -1 })
       .limit(300)
+      .toArray(),
+    db
+      .collection<OfferDoc>("offers")
+      .find({ channel })
+      .sort({ createdAt: -1 })
+      .limit(60)
+      .toArray(),
+    db
+      .collection<BoostDoc>("boost_requests")
+      .find({ channel })
+      .sort({ createdAt: -1 })
+      .limit(15)
       .toArray(),
     getShopInsights(channel, 14),
   ]);
@@ -96,6 +140,53 @@ export async function GET() {
     soldReports: typeof doc.soldReports === "number" ? doc.soldReports : 0,
   }));
 
+  const productById = new Map(products.map((p) => [p.messageId, p]));
+
+  const offers = offerDocs.map((doc) => ({
+    offerId: doc.offerId,
+    messageId: doc.messageId,
+    productTitle:
+      doc.productTitle ||
+      productById.get(doc.messageId)?.title ||
+      `Listing #${doc.messageId}`,
+    listedPriceETB:
+      typeof doc.listedPriceETB === "number" ? doc.listedPriceETB : null,
+    offeredPriceETB: doc.offeredPriceETB,
+    buyerName: doc.buyerName ?? null,
+    buyerContact: doc.buyerContact,
+    note: doc.note ?? null,
+    status: doc.status ?? "pending",
+    counterPriceETB:
+      typeof doc.counterPriceETB === "number" ? doc.counterPriceETB : null,
+    merchantNote: doc.merchantNote ?? null,
+    createdAt: toIso(doc.createdAt),
+  }));
+
+  const boostRequests = boostDocs.map((doc) => ({
+    boostId: doc.boostId,
+    plan: doc.plan,
+    planLabel: doc.planLabel ?? doc.plan,
+    amountETB: doc.amountETB,
+    durationDays: doc.durationDays ?? 7,
+    paymentMethod: doc.paymentMethod,
+    receiptRef: doc.receiptRef,
+    note: doc.note ?? null,
+    status: doc.status,
+    createdAt: toIso(doc.createdAt),
+  }));
+
+  const topProducts = insights.topProducts.map((tp) => {
+    const matched = productById.get(tp.messageId);
+    return {
+      messageId: tp.messageId,
+      title: matched?.title ?? `Listing #${tp.messageId}`,
+      priceETB: matched?.priceETB ?? null,
+      image: matched?.image ?? null,
+      productViews: tp.productViews,
+      telegramClicks: tp.telegramClicks,
+    };
+  });
+
   return NextResponse.json({
     channel,
     shop: {
@@ -109,12 +200,18 @@ export async function GET() {
       businessHours: shopDoc?.businessHours ?? "",
       claimed: shopDoc?.claimed === true,
       featured: shopDoc?.featured === true,
+      featuredUntil: toIso(shopDoc?.featuredUntil),
       botConnected:
         shopDoc?.botConnected === true || shopDoc?.syncMode === "bot",
       isActive: shopDoc?.isActive !== false,
       lastSyncedAt: toIso(shopDoc?.lastSyncedAt),
     },
     products,
-    insights,
+    offers,
+    boostRequests,
+    insights: {
+      ...insights,
+      topProducts,
+    },
   });
 }

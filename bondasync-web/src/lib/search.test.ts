@@ -10,6 +10,11 @@ import {
   verifyMerchantMagicToken,
   verifyMerchantSessionToken,
 } from "./merchant-auth";
+import {
+  buildBuyerContactLink,
+  buildOfferTelegramDeepLink,
+  validateOfferPayload,
+} from "./offers";
 import { annotateMarketDeals } from "./price-intel";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
@@ -312,5 +317,45 @@ describe("Merchant OS HMAC magic & session tokens (P45)", () => {
         process.env.MERCHANT_AUTH_SECRET = prevSecret;
       }
     }
+  });
+});
+
+describe("Fast Negotiation Offers & Buyer Contact Deep-Links (P49-P50)", () => {
+  it("validates offer payloads and builds pre-filled Telegram deep-links", () => {
+    const valid = validateOfferPayload({
+      channel: "@BinaBonda",
+      messageId: 412,
+      offeredPriceETB: 3200,
+      buyerName: "Dawit",
+      buyerContact: "@dawit_addis",
+      note: "Can meet in Bole today",
+    });
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.data.channel).toBe("binabonda");
+      expect(valid.data.offeredPriceETB).toBe(3200);
+    }
+
+    const badPrice = validateOfferPayload({
+      channel: "binabonda",
+      messageId: 412,
+      offeredPriceETB: 10,
+      buyerContact: "@dawit",
+    });
+    expect(badPrice.ok).toBe(false);
+
+    const link = buildOfferTelegramDeepLink({
+      channel: "@BinaBonda",
+      messageId: 412,
+      title: "Nike Air Force 1",
+      offeredPriceETB: 3200,
+      note: "Bole pickup",
+    });
+    expect(link).toContain("https://t.me/binabonda?text=");
+    expect(decodeURIComponent(link)).toContain("3,200 ETB");
+    expect(decodeURIComponent(link)).toContain("Nike Air Force 1");
+
+    expect(buildBuyerContactLink("@dawit_addis")).toBe("https://t.me/dawit_addis");
+    expect(buildBuyerContactLink("0911 22 33 44")).toBe("tel:0911223344");
   });
 });
