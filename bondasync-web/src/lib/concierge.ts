@@ -1,3 +1,5 @@
+import { generateGroundedText, type AiProviderId } from "./ai-router";
+import { normalizeCityParam } from "./cities";
 import type { CatalogItem, PostType } from "./listings";
 import { parseSmartQuery, searchCatalog } from "./search";
 
@@ -17,6 +19,8 @@ export interface ConciergeResult {
   items: CatalogItem[];
   totalMatches: number;
   searchUrl: string;
+  aiProvider?: AiProviderId | "deterministic";
+  followUps?: string[];
 }
 
 const STOP_PHRASES = [
@@ -79,17 +83,56 @@ export function detectConciergeIntent(rawPrompt: string): ConciergeIntent {
   };
 }
 
+export function buildConciergeFollowUps(
+  intent: ConciergeIntent,
+  items: CatalogItem[],
+  locale: "en" | "am"
+): string[] {
+  const chips: string[] = [];
+  const priced = items
+    .map((i) => i.priceETB)
+    .filter((p): p is number => typeof p === "number" && p > 0)
+    .sort((a, b) => a - b);
+
+  const baseTopic = intent.cleanedQuery || (items[0]?.category ?? "deals");
+
+  if (priced.length >= 2 && intent.maxPrice === null) {
+    const mid = priced[Math.floor(priced.length / 2)]!;
+    const rounded = Math.max(500, Math.round(mid / 500) * 500);
+    chips.push(
+      locale === "am"
+        ? `${baseTopic} ከ${rounded.toLocaleString("en-US")} ብር በታች`
+        : `${baseTopic} under ${rounded.toLocaleString("en-US")} ETB`
+    );
+  }
+  if (!intent.location) {
+    chips.push(
+      locale === "am" ? `${baseTopic} ቦሌ` : `${baseTopic} in Bole`
+    );
+  }
+  if (intent.sector === "all") {
+    chips.push(
+      locale === "am" ? "የዛሬ ምርጥ ቅናሾች" : "Best deals under 5,000 ETB"
+    );
+  }
+
+  return chips.slice(0, 3);
+}
+
 export async function runGebeyaConcierge(
   prompt: string,
-  locale: "en" | "am" = "en"
+  locale: "en" | "am" = "en",
+  preferredCity?: string | null
 ): Promise<ConciergeResult> {
   const intent = detectConciergeIntent(prompt);
+  const resolvedCity = normalizeCityParam(preferredCity);
 
   let search = await searchCatalog({
     q: intent.cleanedQuery || undefined,
     sector: intent.sector,
     mode: intent.mode ?? undefined,
     location: intent.location ?? undefined,
+    city: resolvedCity ?? undefined,
     size: intent.size ?? undefined,
     minPrice: intent.minPrice ?? undefined,
     maxPrice: intent.maxPrice ?? undefined,
@@ -103,6 +146,7 @@ export async function runGebeyaConcierge(
     search = await searchCatalog({
       q: intent.cleanedQuery || undefined,
       sector: intent.sector,
+      city: resolvedCity ?? undefined,
       minPrice: intent.minPrice ?? undefined,
       maxPrice: intent.maxPrice ?? undefined,
       availableOnly: true,
@@ -116,6 +160,7 @@ export async function runGebeyaConcierge(
   if (intent.sector !== "all") sp.set("sector", intent.sector);
   if (intent.mode) sp.set("mode", intent.mode);
   if (intent.location) sp.set("location", intent.location);
+  if (resolvedCity) sp.set("city", resolvedCity);
   if (intent.minPrice !== null) sp.set("minPrice", String(intent.minPrice));
   if (intent.maxPrice !== null) sp.set("maxPrice", String(intent.maxPrice));
   sp.set("available", "1");
@@ -148,11 +193,65 @@ export async function runGebeyaConcierge(
         : `Found ${search.total} live match${search.total === 1 ? "" : "es"} across Ethiopian Telegram channels${priceBit}. Top pick: "${topPick?.title}" from @${topPick?.channel}.`;
   }
 
+  let aiProvider: AiProviderId | "deterministic" = "deterministic";
+
+  // Grounded soulful advisor response via Multi-Provider AI Router (Groq -> Gemini -> Cloudflare)
+  if (search.items.length > 0) {
+    const hasEthiopic = /[\u1200-\u137F]/.test(prompt);
+    const replyLang = locale === "am" || hasEthiopic ? "Amharic" : "English";
+    const inventoryBrief = search.items
+      .slice(0, 5)
+      .map((item, idx) => {
+        const pText =
+          item.priceETB !== null
+            ? `${item.priceETB.toLocaleString("en-US")} ETB`
+            : "Price on request";
+        const extras = [
+          item.location,
+          item.size,
+          item.condition !== "unknown" ? item.condition : null,
+          item.dealPercentBelowMedian
+            ? `${item.dealPercentBelowMedian}% below market`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+        return `${idx + 1}. "${item.title}" — ${pText} from @${item.channel}${extras ? ` (${extras})` : ""}`;
+      })
+      .join("\n");
+
+    const aiReply = await generateGroundedText({
+      systemPrompt: [
+        `You are HuluTera AI (ሁሉ ተራ), a warm, sharp Ethiopian shopping advisor helping buyers compare real Telegram shop listings.`,
+        `Respond in ${replyLang} in 2–3 concise sentences (max 55 words, plain text, no markdown bullets).`,
+        `STRICT INTEGRITY RULE: Only cite titles, @shops, and ETB prices that appear verbatim in the LIVE INVENTORY below. Never invent prices or items.`,
+      ].join(" "),
+      userPrompt: [
+        `Shopper asked: "${prompt.trim()}"`,
+        resolvedCity ? `Shopper city: ${resolvedCity}` : "",
+        `Total live matches: ${search.total}`,
+        `LIVE INVENTORY:\n${inventoryBrief}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      maxTokens: 160,
+      temperature: 0.35,
+      timeoutMs: 4200,
+    });
+
+    if (aiReply?.text) {
+      summary = aiReply.text;
+      aiProvider = aiReply.provider;
+    }
+  }
+
   return {
     intent,
     summary,
     items: search.items,
     totalMatches: search.total,
     searchUrl,
+    aiProvider,
+    followUps: buildConciergeFollowUps(intent, search.items, locale),
   };
 }

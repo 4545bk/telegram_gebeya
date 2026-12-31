@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, ImageOff, Loader2, Send, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, ImageOff, Loader2, Scale, Send, Sparkles, X } from "lucide-react";
 import type { ConciergeResult } from "@/lib/concierge";
 import { recordSearchTasteSignal } from "@/lib/taste";
 import { formatETB } from "./categories";
+import { useCity } from "./CityProvider";
+import { useCompare } from "./CompareProvider";
 import { Dialog } from "./Dialog";
 import { useLanguage } from "./LanguageProvider";
 import { SECTOR_META } from "./sectors";
@@ -19,6 +21,8 @@ const QUICK_PROMPTS = [
 
 export function GebeyaConcierge() {
   const { locale } = useLanguage();
+  const { city } = useCity();
+  const { toggleCompare, isComparing, setDrawerOpen: setCompareOpen } = useCompare();
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,7 +41,7 @@ export function GebeyaConcierge() {
       const res = await fetch("/api/ai/concierge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: clean, locale }),
+        body: JSON.stringify({ prompt: clean, locale, city }),
       });
       const data = (await res.json()) as ConciergeResult & { error?: string };
       if (!res.ok) {
@@ -46,11 +50,11 @@ export function GebeyaConcierge() {
       }
       setResult(data);
     } catch {
-      setError("Network error contacting Gebeya AI.");
+      setError("Network error contacting HuluTera AI.");
     } finally {
       setLoading(false);
     }
-  }, [locale]);
+  }, [locale, city]);
 
   useEffect(() => {
     const onOpenAi = (event: Event) => {
@@ -72,7 +76,7 @@ export function GebeyaConcierge() {
         className="inline-flex min-h-11 items-center gap-2 rounded-full border border-accent/35 bg-accent-soft px-4 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
       >
         <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>{locale === "am" ? "ገበያ AI ጠይቅ" : "Ask Gebeya AI"}</span>
+        <span>{locale === "am" ? "ሁሉ ተራ AI ጠይቅ" : "Ask HuluTera AI"}</span>
       </button>
 
       <Dialog
@@ -91,7 +95,7 @@ export function GebeyaConcierge() {
                 id="concierge-title"
                 className="font-display text-lg font-semibold text-ink"
               >
-                {locale === "am" ? "ገበያ AI ረዳት" : "Ask Gebeya AI"}
+                {locale === "am" ? "ሁሉ ተራ AI ረዳት" : "HuluTera AI Advisor"}
               </h2>
               <p className="text-xs text-ink-2">
                 {locale === "am"
@@ -195,7 +199,28 @@ export function GebeyaConcierge() {
                       Mode: {result.intent.mode}
                     </span>
                   )}
+                  {result.aiProvider && result.aiProvider !== "deterministic" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 font-semibold text-accent">
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      Live AI Advisor
+                    </span>
+                  )}
                 </div>
+
+                {result.followUps && result.followUps.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-accent/15 pt-2.5">
+                    {result.followUps.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => void ask(chip)}
+                        className="inline-flex min-h-8 items-center rounded-full border border-accent/30 bg-surface px-2.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {result.items.length > 0 && (
@@ -256,7 +281,25 @@ export function GebeyaConcierge() {
               )}
 
               {result.totalMatches > 0 && (
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {result.items.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        for (const pick of result.items.slice(0, 3)) {
+                          if (!isComparing(pick.id)) {
+                            toggleCompare(pick);
+                          }
+                        }
+                        setOpen(false);
+                        setCompareOpen(true);
+                      }}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-4 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
+                    >
+                      <Scale className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                      Compare top {Math.min(3, result.items.length)} picks
+                    </button>
+                  )}
                   <Link
                     href={result.searchUrl}
                     onClick={() => setOpen(false)}

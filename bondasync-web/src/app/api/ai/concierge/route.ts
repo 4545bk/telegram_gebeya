@@ -18,9 +18,11 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       prompt?: unknown;
       locale?: unknown;
+      city?: unknown;
     };
     const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 200) : "";
     const locale = body.locale === "am" ? "am" : "en";
+    const city = typeof body.city === "string" ? body.city.trim().slice(0, 40) : null;
 
     if (prompt.length < 2) {
       return NextResponse.json(
@@ -29,7 +31,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await runGebeyaConcierge(prompt, locale);
+    const result = await runGebeyaConcierge(prompt, locale, city);
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Concierge search failed";

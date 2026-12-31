@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
+import { getConfiguredAiProviders } from "./ai-router";
 import {
   decodeAlertStartPayload,
   encodeAlertStartPayload,
@@ -17,7 +18,10 @@ import {
   findLowestPriceItemId,
   toggleCompareList,
 } from "./compare";
-import { detectConciergeIntent } from "./concierge";
+import {
+  buildConciergeFollowUps,
+  detectConciergeIntent,
+} from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
 import {
@@ -624,5 +628,18 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(yearRow?.values).toEqual(["2025", "2019"]);
     const shopRow = rows.find((r) => r.label === "Shop");
     expect(shopRow?.values).toEqual(["@abyssiniaauto", "@rideaddis"]);
+  });
+
+  it("generates smart AI Concierge follow-up chips and inspects configured AI providers safely", () => {
+    const intent = detectConciergeIntent("laptop for university");
+    const items = [
+      makeItem({ id: "l1", title: "HP EliteBook", category: "electronics", priceETB: 32000 }),
+      makeItem({ id: "l2", title: "Dell Latitude", category: "electronics", priceETB: 45000 }),
+      makeItem({ id: "l3", title: "MacBook Air", category: "electronics", priceETB: 78000 }),
+    ];
+    const followUps = buildConciergeFollowUps(intent, items, "en");
+    expect(followUps.length).toBeGreaterThanOrEqual(2);
+    expect(followUps.some((c) => /under\s+[\d,]+\s+ETB/i.test(c))).toBe(true);
+    expect(Array.isArray(getConfiguredAiProviders())).toBe(true);
   });
 });
