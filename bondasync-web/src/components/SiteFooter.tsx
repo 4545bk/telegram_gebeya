@@ -30,7 +30,24 @@ export function SiteFooter({ note }: SiteFooterProps) {
         </div>
 
         <div className="mt-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <p className="max-w-xl leading-relaxed">{note ?? t("footerNote")}</p>
+          <div className="flex items-start gap-2.5">
+            <Link
+              href="/"
+              aria-label="HuluTera Home"
+              className="mt-0.5 shrink-0 rounded-lg"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon-192.png"
+                alt=""
+                width={28}
+                height={28}
+                aria-hidden="true"
+                className="h-7 w-7 rounded-lg object-cover"
+              />
+            </Link>
+            <p className="max-w-xl leading-relaxed">{note ?? t("footerNote")}</p>
+          </div>
           <div className="flex shrink-0 flex-wrap items-center gap-4">
             <Link
               href="/submit"

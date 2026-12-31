@@ -23,23 +23,27 @@ export default function OpenGraphImage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
-          <div
-            style={{
-              width: "64px",
-              height: "64px",
-              borderRadius: "16px",
-              background: "linear-gradient(135deg, #1E293B 0%, #0B111A 100%)",
-              color: "#FFFFFF",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "28px",
-              fontWeight: 800,
-              letterSpacing: "-1px",
-            }}
-          >
-            HT
-          </div>
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <rect x="2" y="2" width="60" height="60" rx="15" fill="#1C2430" />
+            <path
+              d="M24.2 24V18.6C24.2 14.3 27.6 11 31.8 11C36 11 39.4 14.3 39.4 18.6V24"
+              stroke="#FFFFFF"
+              strokeWidth="3.4"
+              strokeLinecap="round"
+            />
+            <path
+              d="M19.5 22.8H44.1C45.2 22.8 46.1 23.6 46.25 24.7L49 48.2C49.2 50 47.8 51.6 45.95 51.6H17.65C15.8 51.6 14.4 50 14.6 48.2L17.35 24.7C17.5 23.6 18.4 22.8 19.5 22.8Z"
+              fill="#FFFFFF"
+            />
+            <path
+              d="M23.5 31.2H27.9V38.2H34.7C36.4 31.4 40.9 26.6 47.4 22.7L48.7 25.1C42.9 29.8 39.9 35.8 39.6 45.6H35.1V41.7H27.9V45.6H23.5V31.2Z"
+              fill="#1C2430"
+            />
+            <path
+              d="M41.5 20.6L57.2 14.2L51.5 29.4L47.7 23.6L53.8 17L45.9 22.3L41.5 20.6Z"
+              fill="#FFFFFF"
+            />
+          </svg>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <span
               style={{

@@ -70,12 +70,12 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/icon.svg"
+            src="/icon-192.png"
             alt=""
-            width={34}
-            height={34}
+            width={36}
+            height={36}
             aria-hidden="true"
-            className="h-8 w-8 shrink-0 rounded-lg sm:h-9 sm:w-9"
+            className="h-8 w-8 shrink-0 rounded-lg object-cover sm:h-9 sm:w-9"
           />
           <span className="truncate font-display text-lg font-bold tracking-tight text-brand sm:text-xl">
             HuluTera

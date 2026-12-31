@@ -163,7 +163,9 @@ export default function RootLayout({
         url: SITE_URL,
         logo: {
           "@type": "ImageObject",
-          url: `${SITE_URL}/icon.svg`,
+          url: `${SITE_URL}/icon-512.png`,
+          width: 512,
+          height: 512,
         },
         sameAs: ["https://t.me/HuluTeraBot"],
         areaServed: {

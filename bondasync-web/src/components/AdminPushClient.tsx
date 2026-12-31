@@ -449,9 +449,15 @@ export function AdminPushClient() {
                 Notification Preview
               </p>
               <div className="mt-2 flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand font-display text-xs font-bold text-accent-ink">
-                  HT
-                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icon-192.png"
+                  alt=""
+                  width={36}
+                  height={36}
+                  aria-hidden="true"
+                  className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold text-ink">
                     {title.trim() || "HuluTera Deal Alert"}

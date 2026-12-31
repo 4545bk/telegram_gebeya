@@ -5,6 +5,7 @@
   <Tags>ethiopia marketplace telegram shopping addis ababa hulutera</Tags>
   <InputEncoding>UTF-8</InputEncoding>
   <OutputEncoding>UTF-8</OutputEncoding>
+  <Image width="192" height="192" type="image/png">https://www.hulutera.com/icon-192.png</Image>
   <Image width="64" height="64" type="image/svg+xml">https://www.hulutera.com/icon.svg</Image>
   <Url type="text/html" method="get" template="https://www.hulutera.com/?q={searchTerms}" />
   <Url type="application/x-suggestions+json" method="get" template="https://www.hulutera.com/api/search/suggest?q={searchTerms}" />

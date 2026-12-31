@@ -86,12 +86,15 @@ export function PwaInstallBanner() {
       className="ios-pop fixed bottom-[76px] left-3 right-3 z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-line-strong bg-surface/95 p-3 shadow-modal backdrop-blur-md lg:bottom-5 lg:left-5 lg:right-auto"
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <span
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/icon-192.png"
+          alt=""
+          width={40}
+          height={40}
           aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand font-display text-xs font-bold text-accent-ink"
-        >
-          HT
-        </span>
+          className="h-10 w-10 shrink-0 rounded-xl object-cover"
+        />
         <div className="min-w-0">
           <p className="truncate text-xs font-bold text-ink">
             {locale === "am" ? "ሁሉ ተራን በስልክዎ ላይ ይጫኑ" : "Install HuluTera App"}
