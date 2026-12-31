@@ -54,6 +54,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: "daily" as const,
         priority: 0.85,
       })),
+    ...ETHIOPIAN_CITIES.flatMap((city) =>
+      (Object.keys(CATEGORY_META) as Category[])
+        .filter((c) => c !== "other")
+        .map((cat) => ({
+          url: `${baseUrl}/city/${city.slug}/${cat}`,
+          lastModified: now,
+          changeFrequency: "daily" as const,
+          priority: 0.8,
+        }))
+    ),
     {
       url: `${baseUrl}/legal`,
       lastModified: now,

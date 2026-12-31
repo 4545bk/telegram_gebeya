@@ -232,6 +232,64 @@ export default function RootLayout({
           },
         ],
       },
+      {
+        "@type": "BreadcrumbList",
+        "@id": `${SITE_URL}/#breadcrumbs`,
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "HuluTera (ሁሉ ተራ)", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Today's Deals", item: `${SITE_URL}/trending` },
+          { "@type": "ListItem", position: 3, name: "Verified Shops", item: `${SITE_URL}/shops` },
+          { "@type": "ListItem", position: 4, name: "Addis Ababa", item: `${SITE_URL}/city/addis-ababa` },
+          { "@type": "ListItem", position: 5, name: "Phones", item: `${SITE_URL}/c/phones` },
+          { "@type": "ListItem", position: 6, name: "Cars", item: `${SITE_URL}/c/cars` },
+        ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${SITE_URL}/#faq`,
+        mainEntity: [
+          {
+            "@type": "Question",
+            name: "What is HuluTera (ሁሉ ተራ)?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "HuluTera (www.hulutera.com) is Ethiopia's real-time Telegram-to-Web marketplace. It automatically syncs verified Ethiopian Telegram shops across Addis Ababa, Hawassa, Adama, Bahir Dar, Dire Dawa, and regional cities so buyers can search and compare ETB prices in one place.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "Does HuluTera charge commission on purchases?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "No. HuluTera connects buyers directly to verified Ethiopian Telegram shop owners with zero commission. You can compare prices, inspect specs, and message the seller directly on Telegram.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "Can I search in Amharic (አማርኛ) and English?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Yes. HuluTera supports bilingual Amharic and English semantic search, typo tolerance, budget filters (such as 'iphone under 60k'), and Ethiopian city filters.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "How do Ethiopian Telegram shop owners list their channel on HuluTera?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Any public Ethiopian Telegram shop can submit its channel handle for free at www.hulutera.com/submit. Verified channels are indexed automatically every 30 minutes with live ETB pricing and product photos.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "How do I get instant price-drop alerts in Ethiopia?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Tap the notification bell in the HuluTera header for instant browser push alerts, or message @HuluTeraBot on Telegram with /alert to get notified when matching items appear under your ETB budget.",
+            },
+          },
+        ],
+      },
     ],
   };
 
@@ -248,6 +306,12 @@ export default function RootLayout({
           href="/opensearch.xml"
           title="HuluTera Search"
         />
+        <link
+          rel="preconnect"
+          href="https://cdn.hulutera.com"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://cdn.hulutera.com" />
       </head>
       <body className="min-h-dvh bg-canvas pb-20 font-sans text-ink antialiased lg:pb-0">
         <script

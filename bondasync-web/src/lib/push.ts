@@ -1,5 +1,6 @@
 import * as webpush from "web-push";
 import { getMongoDb } from "./mongo";
+import { isSafePublicHttpsUrl } from "./ssrf-guard";
 
 export interface StoredPushSubscription {
   endpoint: string;
@@ -51,22 +52,12 @@ export function validatePushSubscription(
     keys?: { p256dh?: unknown; auth?: unknown };
   };
   if (typeof obj.endpoint !== "string") return null;
+  if (!isSafePublicHttpsUrl(obj.endpoint)) return null;
 
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(obj.endpoint.trim());
   } catch {
-    return null;
-  }
-  if (parsedUrl.protocol !== "https:") return null;
-  const host = parsedUrl.hostname.toLowerCase();
-  if (
-    host === "localhost" ||
-    host.startsWith("127.") ||
-    host.startsWith("10.") ||
-    host.startsWith("169.254.") ||
-    host.startsWith("[")
-  ) {
     return null;
   }
 

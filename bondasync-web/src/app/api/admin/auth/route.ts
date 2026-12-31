@@ -6,6 +6,10 @@ import {
   verifyAdminPassword,
 } from "@/lib/admin-auth";
 import { checkRateLimit, rateLimitedResponse } from "@/lib/rate-limit";
+import {
+  getRequestClientContext,
+  sendAdminTelegramAlert,
+} from "@/lib/security-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +34,16 @@ export async function POST(request: Request) {
   const password = typeof body.password === "string" ? body.password : "";
 
   if (!verifyAdminPassword(password)) {
+    void sendAdminTelegramAlert({
+      severity: "warning",
+      title: "Failed Admin Login Attempt",
+      details: [
+        `Client: ${getRequestClientContext(request)}`,
+        "Action: Rejected invalid password on /api/admin/auth",
+      ],
+      actionUrl: "/admin",
+      actionLabel: "Open Ops Admin",
+    });
     return NextResponse.json({ error: "Invalid admin password." }, { status: 401 });
   }
 

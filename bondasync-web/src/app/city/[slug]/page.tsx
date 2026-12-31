@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, PlusCircle } from "lucide-react";
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
+import { CATEGORY_META } from "@/components/categories";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { ETHIOPIAN_CITIES } from "@/lib/cities";
+import type { Category } from "@/lib/listings";
 import { searchCatalog } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -130,6 +132,20 @@ export default async function CityLandingPage({ params }: CityPageProps) {
                 </Link>
               );
             })}
+          </div>
+
+          <div className="no-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+            {(Object.keys(CATEGORY_META) as Category[])
+              .filter((c) => c !== "other")
+              .map((cat) => (
+                <Link
+                  key={cat}
+                  href={`/city/${city.slug}/${cat}`}
+                  className="inline-flex min-h-8 shrink-0 items-center rounded-full border border-line bg-canvas px-3 text-[11px] font-medium text-ink-2 transition-colors hover:border-accent/40 hover:text-accent"
+                >
+                  {CATEGORY_META[cat].label} in {city.name}
+                </Link>
+              ))}
           </div>
         </div>
       </section>

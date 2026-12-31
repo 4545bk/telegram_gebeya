@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { invalidateCatalogCache } from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { sendAdminTelegramAlert } from "@/lib/security-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +90,22 @@ export async function POST(request: Request) {
       );
     invalidateCatalogCache();
   }
+
+  void sendAdminTelegramAlert({
+    severity: count >= 3 ? "critical" : "warning",
+    title:
+      count >= 3
+        ? "Listing Auto-Hidden (3+ Scam Reports)"
+        : "New Buyer Safety Report",
+    details: [
+      `Listing: @${channel} #${messageId}`,
+      `Reason: ${reason}`,
+      `Total reports: ${count}`,
+      ...(note ? [`Note: ${note}`] : []),
+    ],
+    actionUrl: "/admin",
+    actionLabel: "Review in Ops Admin",
+  });
 
   return NextResponse.json({
     ok: true,

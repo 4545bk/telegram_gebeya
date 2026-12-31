@@ -7,6 +7,7 @@ import { normalizeCityParam } from "@/lib/cities";
 import { invalidateCatalogCache, normalizePostType } from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { sendAdminTelegramAlert } from "@/lib/security-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +141,20 @@ export async function POST(request: Request) {
   );
 
   invalidateCatalogCache();
+
+  void sendAdminTelegramAlert({
+    severity: "info",
+    title: "New Ethiopian Shop Submitted",
+    details: [
+      `Channel: @${channel} (${verification.name ?? channel})`,
+      `City: ${city ?? "All Ethiopia"}`,
+      `Sector: ${primarySector}`,
+      `Detected posts: ${verification.postCount ?? 0}`,
+      ...(contact ? [`Contact: ${contact}`] : []),
+    ],
+    actionUrl: `/s/${channel}`,
+    actionLabel: "View Storefront",
+  });
 
   return NextResponse.json(
     {

@@ -6,6 +6,8 @@ on:
     - cron: "*/30 * * * *"
     # Zero-AI SOLD / price-edit re-poll + 90-day archive at 6 AM & 6 PM Addis time (UTC+3)
     - cron: "0 3,15 * * *"
+    # Daily Ethiopia Deals Telegram channel auto-broadcast at 11 AM Addis time (UTC+3)
+    - cron: "0 8 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -134,3 +136,13 @@ jobs:
                 "https://www.hulutera.com/c/cosmetics"
               ]
             }'
+
+      - name: Auto-post daily Ethiopian deals to Telegram channel (11 AM Addis)
+        if: github.event.schedule == '0 8 * * *' && secrets.TELEGRAM_WEBHOOK_SECRET != ''
+        continue-on-error: true
+        env:
+          CRON_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          curl -sS -X POST "https://www.hulutera.com/api/cron/daily-deals" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json"

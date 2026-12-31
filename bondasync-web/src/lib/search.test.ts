@@ -49,6 +49,11 @@ import {
   collectPrioritySeoUrls,
   escapeXml,
 } from "./seo-indexnow";
+import {
+  isIpOrInternalHost,
+  isSafeMediaUrl,
+  isSafePublicHttpsUrl,
+} from "./ssrf-guard";
 import { annotateMarketDeals } from "./price-intel";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
@@ -789,5 +794,25 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(xml).toContain("BYD e2 &amp; Charger &lt;2025&gt;");
     expect(xml).toContain("https://cdn.hulutera.com/car.webp");
     expect(xml).not.toContain("hahujobs/888");
+  });
+
+  it("blocks SSRF IP/hex/octal/localhost/metadata URLs and allows trusted R2 & Telegram media (Step 3)", () => {
+    expect(isIpOrInternalHost("localhost")).toBe(true);
+    expect(isIpOrInternalHost("127.0.0.1")).toBe(true);
+    expect(isIpOrInternalHost("169.254.169.254")).toBe(true);
+    expect(isIpOrInternalHost("[::1]")).toBe(true);
+    expect(isIpOrInternalHost("0x7f000001")).toBe(true);
+    expect(isIpOrInternalHost("2130706433")).toBe(true);
+    expect(isIpOrInternalHost("0177.0.0.1")).toBe(true);
+    expect(isIpOrInternalHost("cdn.hulutera.com")).toBe(false);
+
+    expect(isSafePublicHttpsUrl("https://www.hulutera.com/shops")).toBe(true);
+    expect(isSafePublicHttpsUrl("http://www.hulutera.com/shops")).toBe(false);
+    expect(isSafePublicHttpsUrl("https://user:pass@www.hulutera.com")).toBe(false);
+    expect(isSafePublicHttpsUrl("https://169.254.169.254/latest/meta-data")).toBe(false);
+
+    expect(isSafeMediaUrl("https://cdn.hulutera.com/shop/123.webp")).toBe(true);
+    expect(isSafeMediaUrl("https://pub-5b5339b09d80478aa83686b8a76f5426.r2.dev/a.webp")).toBe(true);
+    expect(isSafeMediaUrl("https://evil-example.com/a.webp")).toBe(false);
   });
 });
