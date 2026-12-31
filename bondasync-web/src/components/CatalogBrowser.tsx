@@ -1230,9 +1230,9 @@ export function CatalogBrowser({
                 isFetching ? "opacity-65" : "opacity-100"
               }`}
             >
-              {/* Visual Photo Grid: Amazon 2-col on phones, balanced full-width 4-col/5-col showcase on PC */}
+              {/* Visual Photo Grid: Amazon 2-col on phones, generous wide & tall showcase cards on PC (3-col / 4-col 2xl inside 1680px) */}
               {visualItems.length > 0 && (
-                <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
                   {visualItems.map((item) => (
                     <ProductCard
                       key={item.id}
