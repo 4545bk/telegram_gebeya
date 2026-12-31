@@ -17,7 +17,11 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
-export function PushBellButton() {
+export function PushBellButton({
+  variant = "light",
+}: {
+  variant?: "light" | "dark";
+} = {}) {
   const { locale } = useLanguage();
   const { city } = useCity();
   const [supported, setSupported] = useState(false);
@@ -125,10 +129,14 @@ export function PushBellButton() {
           ? "Disable deal push notifications"
           : "Enable deal push notifications"
       }
-      className={`inline-flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
-        subscribed
-          ? "border-accent/40 bg-accent-soft text-accent"
-          : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
+      className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors sm:h-11 sm:w-11 ${
+        variant === "dark"
+          ? subscribed
+            ? "border-surface bg-surface text-brand shadow-xs"
+            : "border-accent-ink/20 bg-accent-ink/10 text-accent-ink hover:border-accent-ink/35 hover:bg-accent-ink/20"
+          : subscribed
+            ? "border-accent/40 bg-accent-soft text-accent"
+            : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
       }`}
     >
       {busy ? (

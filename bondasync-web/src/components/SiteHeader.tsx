@@ -60,228 +60,238 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
   };
 
   return (
-    <header className="z-30 border-b border-line bg-surface/95 pt-[var(--safe-top)] backdrop-blur-md sm:sticky sm:top-0">
-      {/* Tier 1: Alibaba × Amazon Main Utility Row */}
-      <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
-        <Link
-          href="/"
-          className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl pr-1 sm:gap-2.5 sm:pr-2"
-          translate="no"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icon-192.png"
-            alt=""
-            width={36}
-            height={36}
-            aria-hidden="true"
-            className="h-8 w-8 shrink-0 rounded-lg object-cover sm:h-9 sm:w-9"
-          />
-          <span className="truncate font-display text-lg font-bold tracking-tight text-brand sm:text-xl">
-            HuluTera
-          </span>
-        </Link>
+    <header className="sticky top-0 z-30 shadow-xs">
+      {/* Tier 1: Signature Midnight Slate Sticky Brand Bar (Amazon × Apple contrast) */}
+      <div className="bg-brand pt-[var(--safe-top)] text-accent-ink">
+        <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            className="group flex min-h-11 min-w-0 items-center gap-2 rounded-xl pr-1 sm:gap-2.5 sm:pr-2"
+            translate="no"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-white.png"
+              alt=""
+              width={40}
+              height={40}
+              aria-hidden="true"
+              className="h-9 w-9 shrink-0 object-contain transition-transform duration-200 ease-out group-hover:scale-105 sm:h-10 sm:w-10"
+            />
+            <span className="flex min-w-0 flex-col leading-none">
+              <span className="truncate font-display text-lg font-bold tracking-tight text-accent-ink sm:text-[21px]">
+                HuluTera
+              </span>
+              <span
+                lang="am"
+                className="hidden text-[10px] font-medium tracking-wide text-accent-ink/70 sm:block"
+              >
+                ሁሉ ተራ
+              </span>
+            </span>
+          </Link>
 
-        <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium sm:gap-2.5">
-          {/* Interactive All-Ethiopia City Switcher (Alibaba/Amazon style) */}
-          <div ref={cityMenuRef} className="relative">
+          <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium sm:gap-2.5">
+            {/* Interactive All-Ethiopia City Switcher */}
+            <div ref={cityMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setCityOpen((prev) => !prev)}
+                aria-expanded={cityOpen}
+                aria-haspopup="listbox"
+                aria-label={
+                  locale === "am" ? "ከተማ ይምረጡ" : "Choose Ethiopian city"
+                }
+                className={`inline-flex min-h-10 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors sm:min-h-11 sm:px-3.5 ${
+                  city
+                    ? "border-surface bg-surface text-brand shadow-xs"
+                    : "border-accent-ink/20 bg-accent-ink/10 text-accent-ink hover:border-accent-ink/35 hover:bg-accent-ink/20"
+                }`}
+              >
+                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="max-w-[84px] truncate sm:max-w-[120px]">
+                  {getCityLabel(city, locale)}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                    cityOpen ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {cityOpen && (
+                <div
+                  role="listbox"
+                  aria-label={locale === "am" ? "የኢትዮጵያ ከተሞች" : "Ethiopian cities"}
+                  className="ios-pop absolute right-0 top-[calc(100%+6px)] z-50 w-64 overflow-hidden rounded-2xl border border-line bg-surface p-2 text-ink shadow-modal"
+                >
+                  <div className="px-2.5 pb-1.5 pt-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
+                      {locale === "am" ? "ከተማዎን ይምረጡ" : "Shop by Ethiopian City"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-2">
+                      {locale === "am"
+                        ? "የከተማዎ ሱቆች መጀመሪያ ይታያሉ"
+                        : "Boosts local shops to the top first"}
+                    </p>
+                  </div>
+
+                  <div className="max-h-64 space-y-0.5 overflow-y-auto py-1">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={city === null}
+                      onClick={() => {
+                        setCity(null);
+                        setCityOpen(false);
+                      }}
+                      className={`flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-semibold transition-colors ${
+                        city === null
+                          ? "bg-accent-soft text-accent"
+                          : "text-ink hover:bg-surface-2"
+                      }`}
+                    >
+                      <span>
+                        {locale === "am" ? "መላው ኢትዮጵያ (ሁሉም)" : "All Ethiopia"}
+                      </span>
+                      {city === null && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </button>
+
+                    {ETHIOPIAN_CITIES.map((entry) => {
+                      const active = city === entry.name;
+                      return (
+                        <button
+                          key={entry.slug}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => {
+                            setCity(entry.name);
+                            setCityOpen(false);
+                          }}
+                          className={`flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-medium transition-colors ${
+                            active
+                              ? "bg-accent-soft font-semibold text-accent"
+                              : "text-ink hover:bg-surface-2"
+                          }`}
+                        >
+                          <span className="truncate">
+                            {locale === "am" ? entry.am : entry.name}
+                            <span className="ml-1.5 text-[11px] text-ink-3">
+                              {locale === "am" ? entry.name : entry.am}
+                            </span>
+                          </span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {city && (
+                    <div className="mt-1 border-t border-line pt-2">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={strictCity}
+                        onClick={() => setStrictCity(!strictCity)}
+                        className="flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-[11px] font-semibold text-ink transition-colors hover:bg-surface-2"
+                      >
+                        <span>
+                          {locale === "am"
+                            ? `የ${getCityLabel(city, "am")} ብቻ አሳይ`
+                            : `Only show ${city}`}
+                        </span>
+                        <span
+                          className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
+                            strictCity ? "bg-accent justify-end" : "bg-line justify-start"
+                          }`}
+                        >
+                          <span className="h-4 w-4 rounded-full bg-surface shadow-xs" />
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* EN / አማ Bilingual Toggle */}
+            <div
+              role="group"
+              aria-label="Language"
+              className="inline-flex min-h-10 items-center rounded-full border border-accent-ink/20 bg-accent-ink/10 p-0.5 sm:min-h-11"
+            >
+              <button
+                type="button"
+                aria-pressed={locale === "en"}
+                onClick={() => setLocale("en")}
+                className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:min-h-9 ${
+                  locale === "en"
+                    ? "bg-surface text-brand shadow-xs"
+                    : "text-accent-ink/80 hover:text-accent-ink"
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                lang="am"
+                aria-pressed={locale === "am"}
+                onClick={() => setLocale("am")}
+                className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:min-h-9 ${
+                  locale === "am"
+                    ? "bg-surface text-brand shadow-xs"
+                    : "text-accent-ink/80 hover:text-accent-ink"
+                }`}
+              >
+                አማ
+              </button>
+            </div>
+
+            {/* Native Web Push Alert Bell (auto-hides if VAPID unset or in Telegram WebView) */}
+            <PushBellButton variant="dark" />
+
+            {/* Saved Watchlist Trigger */}
             <button
               type="button"
-              onClick={() => setCityOpen((prev) => !prev)}
-              aria-expanded={cityOpen}
-              aria-haspopup="listbox"
-              aria-label={
-                locale === "am" ? "ከተማ ይምረጡ" : "Choose Ethiopian city"
-              }
-              className={`inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
-                city
-                  ? "border-accent/40 bg-accent-soft text-accent"
-                  : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
-              }`}
+              onClick={() => setDrawerOpen(true)}
+              aria-label={`${t("watchlistTitle")} (${savedCount})`}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-accent-ink/20 bg-accent-ink/10 px-3 text-xs font-semibold text-accent-ink transition-colors hover:border-accent-ink/35 hover:bg-accent-ink/20 sm:min-h-11"
             >
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-              <span className="max-w-[84px] truncate sm:max-w-[120px]">
-                {getCityLabel(city, locale)}
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                  cityOpen ? "rotate-180" : ""
+              <Bookmark
+                className={`h-4 w-4 ${
+                  savedCount > 0 ? "fill-accent-ink text-accent-ink" : "text-accent-ink/80"
                 }`}
                 aria-hidden="true"
               />
-            </button>
-
-            {cityOpen && (
-              <div
-                role="listbox"
-                aria-label={locale === "am" ? "የኢትዮጵያ ከተሞች" : "Ethiopian cities"}
-                className="ios-pop absolute right-0 top-[calc(100%+6px)] z-50 w-64 overflow-hidden rounded-2xl border border-line bg-surface p-2 shadow-modal"
+              <span className="hidden sm:inline">{t("headerSaved")}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  savedCount > 0
+                    ? "bg-surface text-brand"
+                    : "bg-accent-ink/15 text-accent-ink/85"
+                }`}
               >
-                <div className="px-2.5 pb-1.5 pt-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
-                    {locale === "am" ? "ከተማዎን ይምረጡ" : "Shop by Ethiopian City"}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-ink-2">
-                    {locale === "am"
-                      ? "የከተማዎ ሱቆች መጀመሪያ ይታያሉ"
-                      : "Boosts local shops to the top first"}
-                  </p>
-                </div>
-
-                <div className="max-h-64 space-y-0.5 overflow-y-auto py-1">
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={city === null}
-                    onClick={() => {
-                      setCity(null);
-                      setCityOpen(false);
-                    }}
-                    className={`flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-semibold transition-colors ${
-                      city === null
-                        ? "bg-accent-soft text-accent"
-                        : "text-ink hover:bg-surface-2"
-                    }`}
-                  >
-                    <span>
-                      {locale === "am" ? "መላው ኢትዮጵያ (ሁሉም)" : "All Ethiopia"}
-                    </span>
-                    {city === null && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                  </button>
-
-                  {ETHIOPIAN_CITIES.map((entry) => {
-                    const active = city === entry.name;
-                    return (
-                      <button
-                        key={entry.slug}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => {
-                          setCity(entry.name);
-                          setCityOpen(false);
-                        }}
-                        className={`flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-medium transition-colors ${
-                          active
-                            ? "bg-accent-soft font-semibold text-accent"
-                            : "text-ink hover:bg-surface-2"
-                        }`}
-                      >
-                        <span className="truncate">
-                          {locale === "am" ? entry.am : entry.name}
-                          <span className="ml-1.5 text-[11px] text-ink-3">
-                            {locale === "am" ? entry.name : entry.am}
-                          </span>
-                        </span>
-                        {active && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {city && (
-                  <div className="mt-1 border-t border-line pt-2">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={strictCity}
-                      onClick={() => setStrictCity(!strictCity)}
-                      className="flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-[11px] font-semibold text-ink transition-colors hover:bg-surface-2"
-                    >
-                      <span>
-                        {locale === "am"
-                          ? `የ${getCityLabel(city, "am")} ብቻ አሳይ`
-                          : `Only show ${city}`}
-                      </span>
-                      <span
-                        className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
-                          strictCity ? "bg-accent justify-end" : "bg-line justify-start"
-                        }`}
-                      >
-                        <span className="h-4 w-4 rounded-full bg-surface shadow-xs" />
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* EN / አማ Bilingual Toggle */}
-          <div
-            role="group"
-            aria-label="Language"
-            className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface-2 p-0.5"
-          >
-            <button
-              type="button"
-              aria-pressed={locale === "en"}
-              onClick={() => setLocale("en")}
-              className={`min-h-9 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
-                locale === "en"
-                  ? "bg-surface text-ink shadow-xs"
-                  : "text-ink-2 hover:text-ink"
-              }`}
-            >
-              EN
+                {savedCount}
+              </span>
             </button>
-            <button
-              type="button"
-              lang="am"
-              aria-pressed={locale === "am"}
-              onClick={() => setLocale("am")}
-              className={`min-h-9 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
-                locale === "am"
-                  ? "bg-surface text-ink shadow-xs"
-                  : "text-ink-2 hover:text-ink"
-              }`}
+
+            {/* High-Contrast White Primary Pill CTA on Midnight Slate */}
+            <Link
+              href="/merchant"
+              className="hidden min-h-10 items-center gap-1.5 rounded-full bg-surface px-4 text-xs font-bold text-brand shadow-xs transition-colors hover:bg-surface-2 sm:inline-flex"
             >
-              አማ
-            </button>
+              <Store className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{locale === "am" ? "የነጋዴ ፖርታል" : "Merchant Portal"}</span>
+            </Link>
           </div>
-
-          {/* Native Web Push Alert Bell (auto-hides if VAPID unset or in Telegram WebView) */}
-          <PushBellButton />
-
-          {/* Saved Watchlist Trigger */}
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label={`${t("watchlistTitle")} (${savedCount})`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:text-accent"
-          >
-            <Bookmark
-              className={`h-4 w-4 ${
-                savedCount > 0 ? "fill-accent text-accent" : "text-ink-2"
-              }`}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">{t("headerSaved")}</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                savedCount > 0
-                  ? "bg-accent-soft text-accent"
-                  : "bg-surface-2 text-ink-3"
-              }`}
-            >
-              {savedCount}
-            </span>
-          </button>
-
-          {/* Alibaba-style Top-Right Primary Orange Pill CTA */}
-          <Link
-            href="/merchant"
-            className="hidden min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover sm:inline-flex"
-          >
-            <Store className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{locale === "am" ? "የነጋዴ ፖርታል" : "Merchant Portal"}</span>
-          </Link>
         </div>
       </div>
 
-      {/* Tier 2: Slim Alibaba × Amazon Sub-Navigation Bar */}
+      {/* Tier 2: Crisp White Sub-Navigation Bar */}
       {!compact && (
-        <div className="border-t border-line/70 bg-surface">
+        <div className="border-b border-line bg-surface/95 backdrop-blur-md">
           <div className="no-scrollbar mx-auto flex h-10 max-w-[1680px] items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-6 lg:px-8">
             <nav
               aria-label="Primary marketplace navigation"
