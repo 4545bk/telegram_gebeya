@@ -6,7 +6,6 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
-  BellRing,
   Check,
   ExternalLink,
   KeyRound,
@@ -21,6 +20,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { AdminNavBar } from "./AdminNavBar";
 
 interface AdminShopRow {
   channel: string;
@@ -412,7 +412,7 @@ export function AdminDashboardClient({
 
   return (
     <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold text-accent">Operations</p>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
@@ -421,13 +421,6 @@ export function AdminDashboardClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/admin/push"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent-soft px-3.5 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
-          >
-            <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
-            Push &amp; Broadcast
-          </Link>
           <button
             type="button"
             disabled={loading}
@@ -450,6 +443,8 @@ export function AdminDashboardClient({
           </button>
         </div>
       </div>
+
+      <AdminNavBar active="overview" />
 
       {loadError && (
         <div

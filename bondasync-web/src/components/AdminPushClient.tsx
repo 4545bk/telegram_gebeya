@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeft,
   BellRing,
   CheckCircle2,
   Loader2,
@@ -15,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { ETHIOPIAN_CITIES } from "@/lib/cities";
+import { AdminNavBar } from "./AdminNavBar";
 
 interface PushStatsResponse {
   ok: boolean;
@@ -205,15 +204,8 @@ export function AdminPushClient() {
   return (
     <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
       {/* Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link
-            href="/admin"
-            className="mb-2 inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-ink-2 transition-colors hover:text-accent"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Ops Admin
-          </Link>
           <p className="text-xs font-semibold text-accent">Retention &amp; Growth</p>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             Push &amp; Daily Deals Broadcast Studio
@@ -233,6 +225,8 @@ export function AdminPushClient() {
           Refresh
         </button>
       </div>
+
+      <AdminNavBar active="push" />
 
       {error && (
         <div

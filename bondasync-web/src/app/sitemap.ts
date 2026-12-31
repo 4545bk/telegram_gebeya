@@ -6,10 +6,10 @@ import { loadCatalog, type Category } from "@/lib/listings";
 export const dynamic = "force-dynamic";
 
 function getBaseUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    "https://hulutera.com";
-  return raw.replace(/\/+$/, "");
+  const raw = (
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.hulutera.com"
+  ).replace(/\/+$/, "");
+  return raw === "https://hulutera.com" ? "https://www.hulutera.com" : raw;
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -74,7 +74,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       });
     }
 
-    for (const item of items.slice(0, 300)) {
+    for (const item of items.slice(0, 1000)) {
       entries.push({
         url: `${baseUrl}/p/${encodeURIComponent(item.channel)}/${item.messageId}`,
         lastModified: item.postedAt ? new Date(item.postedAt) : now,

@@ -56,10 +56,23 @@ export async function POST(request: Request) {
         ? rawMsgId
         : null;
 
+    const country = request.headers.get("x-vercel-ip-country");
+    const rawCity = request.headers.get("x-vercel-ip-city");
+    let city: string | null = null;
+    if (rawCity) {
+      try {
+        city = decodeURIComponent(rawCity);
+      } catch {
+        city = rawCity;
+      }
+    }
+
     const result = await recordAnalyticsEvent({
       type: type as AnalyticsEventType,
       channel,
       messageId,
+      country,
+      city,
     });
 
     return NextResponse.json(result, { status: 202 });

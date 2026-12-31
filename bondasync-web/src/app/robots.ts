@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
 function getBaseUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    "https://hulutera.com";
-  return raw.replace(/\/+$/, "");
+  const raw = (
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.hulutera.com"
+  ).replace(/\/+$/, "");
+  return raw === "https://hulutera.com" ? "https://www.hulutera.com" : raw;
 }
 
 export default function robots(): MetadataRoute.Robots {

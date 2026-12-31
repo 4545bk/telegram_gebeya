@@ -44,6 +44,11 @@ import {
   validateOfferPayload,
 } from "./offers";
 import { validatePushSubscription } from "./push";
+import {
+  buildRssFeedXml,
+  collectPrioritySeoUrls,
+  escapeXml,
+} from "./seo-indexnow";
 import { annotateMarketDeals } from "./price-intel";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
@@ -733,5 +738,56 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(formatted.caption).toContain("iPhone 15 &lt;Pro&gt; &amp; Max");
     expect(formatted.caption).toContain("95,000 ETB");
     expect(formatted.caption).toContain("-18%");
+  });
+
+  it("generates canonical IndexNow priority URLs and valid RSS 2.0 XML for fast indexing (Step 2)", () => {
+    expect(escapeXml(`Phones & <Deals> "ET"`)).toBe("Phones &amp; &lt;Deals&gt; &quot;ET&quot;");
+
+    const shops = [
+      {
+        channel: "abyssiniaauto",
+        name: "Abyssinia Auto",
+        totalCount: 20,
+        availableCount: 18,
+        featured: true,
+        verified: true,
+        categories: ["cars" as const],
+        lastActiveAt: null,
+        avgPriceETB: 4_000_000,
+      },
+    ];
+    const items = [
+      makeItem({
+        id: "rss-1",
+        channel: "abyssiniaauto",
+        messageId: 777,
+        title: "BYD e2 & Charger <2025>",
+        priceETB: 4_900_000,
+        location: "Addis Ababa",
+        images: ["https://cdn.hulutera.com/car.webp"],
+      }),
+      makeItem({
+        id: "rss-job-skip",
+        channel: "hahujobs",
+        messageId: 888,
+        postType: "job",
+        images: [],
+      }),
+    ];
+
+    const priorityUrls = collectPrioritySeoUrls("https://www.hulutera.com", shops, items, 100);
+    expect(priorityUrls).toContain("https://www.hulutera.com/");
+    expect(priorityUrls).toContain("https://www.hulutera.com/feed.xml");
+    expect(priorityUrls).toContain("https://www.hulutera.com/city/addis-ababa");
+    expect(priorityUrls).toContain("https://www.hulutera.com/c/phones");
+    expect(priorityUrls).toContain("https://www.hulutera.com/s/abyssiniaauto");
+    expect(priorityUrls).toContain("https://www.hulutera.com/p/abyssiniaauto/777");
+
+    const xml = buildRssFeedXml(items, "https://www.hulutera.com", 20);
+    expect(xml).toContain(`<?xml version="1.0" encoding="UTF-8"?>`);
+    expect(xml).toContain(`<rss version="2.0"`);
+    expect(xml).toContain("BYD e2 &amp; Charger &lt;2025&gt;");
+    expect(xml).toContain("https://cdn.hulutera.com/car.webp");
+    expect(xml).not.toContain("hahujobs/888");
   });
 });

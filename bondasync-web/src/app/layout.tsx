@@ -33,16 +33,31 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
-const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  "https://hulutera.com"
+const RAW_SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.hulutera.com"
 ).replace(/\/+$/, "");
+const SITE_URL =
+  RAW_SITE_URL === "https://hulutera.com"
+    ? "https://www.hulutera.com"
+    : RAW_SITE_URL;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "HuluTera — Every Ethiopian Telegram Shop, One Search",
+  title: "HuluTera (ሁሉ ተራ) — Every Ethiopian Telegram Shop, One Search",
   description:
     "Search phones, electronics, fashion, shoes, furniture, cosmetics, cars, and more synced automatically from public Ethiopian Telegram channels. Filter by price, category, size, and availability.",
+  alternates: {
+    canonical: SITE_URL,
+    types: {
+      "application/rss+xml": `${SITE_URL}/feed.xml`,
+    },
+  },
+  verification: {
+    google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() || undefined,
+    other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim()
+      ? { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION.trim() }
+      : undefined,
+  },
   appleWebApp: {
     capable: true,
     title: "HuluTera",
@@ -72,15 +87,31 @@ export default function RootLayout({
 }>) {
   const websiteJsonLd = {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "HuluTera",
-    alternateName: "ሁሉ ተራ",
-    url: SITE_URL,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: `${SITE_URL}/?q={search_term_string}`,
-      "query-input": "required name=search_term_string",
-    },
+    "@graph": [
+      {
+        "@type": "WebSite",
+        name: "HuluTera",
+        alternateName: ["ሁሉ ተራ", "Hulu Tera", "HuluTera Ethiopia"],
+        url: SITE_URL,
+        potentialAction: {
+          "@type": "SearchAction",
+          target: `${SITE_URL}/?q={search_term_string}`,
+          "query-input": "required name=search_term_string",
+        },
+      },
+      {
+        "@type": "Organization",
+        name: "HuluTera",
+        alternateName: "ሁሉ ተራ",
+        url: SITE_URL,
+        logo: `${SITE_URL}/icon.svg`,
+        sameAs: ["https://t.me/HuluTeraBot"],
+        areaServed: {
+          "@type": "Country",
+          name: "Ethiopia",
+        },
+      },
+    ],
   };
 
   return (

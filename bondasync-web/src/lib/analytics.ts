@@ -14,6 +14,8 @@ export interface AnalyticsEventInput {
   type: AnalyticsEventType;
   channel: string;
   messageId?: number | null;
+  country?: string | null;
+  city?: string | null;
 }
 
 export interface DailyShopStat {
@@ -155,6 +157,23 @@ export async function recordAnalyticsEvent(
         },
         { upsert: true }
       );
+    }
+
+    const country = input.country?.trim().slice(0, 8).toUpperCase() || null;
+    const city = input.city?.trim().slice(0, 64) || null;
+    if (country || city) {
+      await db
+        .collection("visitor_geo_daily")
+        .updateOne(
+          { date: dateKey, country: country ?? "ET", city: city ?? "Unknown" },
+          {
+            $inc: { events: 1 },
+            $set: { updatedAt: now },
+            $setOnInsert: { createdAt: now },
+          },
+          { upsert: true }
+        )
+        .catch(() => undefined);
     }
 
     return { ok: true, storage: "mongodb" };
