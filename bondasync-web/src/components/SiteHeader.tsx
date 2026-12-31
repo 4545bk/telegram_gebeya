@@ -61,9 +61,9 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 shadow-xs">
-      {/* Tier 1: Signature Midnight Slate Sticky Brand Bar (Amazon × Apple contrast) */}
+      {/* Tier 1: Full-Width Alibaba-Proportion Midnight Slate Sticky Brand Bar */}
       <div className="bg-brand pt-[var(--safe-top)] text-accent-ink">
-        <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 w-full items-center justify-between gap-2 px-4 sm:h-[58px] sm:gap-3 sm:px-6 lg:px-10">
           <Link
             href="/"
             className="group flex min-h-11 min-w-0 items-center gap-2 rounded-xl pr-1 sm:gap-2.5 sm:pr-2"
@@ -102,7 +102,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
                 aria-label={
                   locale === "am" ? "ከተማ ይምረጡ" : "Choose Ethiopian city"
                 }
-                className={`inline-flex min-h-10 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors sm:min-h-11 sm:px-3.5 ${
+                className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors sm:min-h-9 sm:px-3.5 ${
                   city
                     ? "border-surface bg-surface text-brand shadow-xs"
                     : "border-accent-ink/20 bg-accent-ink/10 text-accent-ink hover:border-accent-ink/35 hover:bg-accent-ink/20"
@@ -220,13 +220,13 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
             <div
               role="group"
               aria-label="Language"
-              className="inline-flex min-h-10 items-center rounded-full border border-accent-ink/20 bg-accent-ink/10 p-0.5 sm:min-h-11"
+              className="inline-flex min-h-9 items-center rounded-full border border-accent-ink/20 bg-accent-ink/10 p-0.5"
             >
               <button
                 type="button"
                 aria-pressed={locale === "en"}
                 onClick={() => setLocale("en")}
-                className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:min-h-9 ${
+                className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
                   locale === "en"
                     ? "bg-surface text-brand shadow-xs"
                     : "text-accent-ink/80 hover:text-accent-ink"
@@ -239,7 +239,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
                 lang="am"
                 aria-pressed={locale === "am"}
                 onClick={() => setLocale("am")}
-                className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:min-h-9 ${
+                className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
                   locale === "am"
                     ? "bg-surface text-brand shadow-xs"
                     : "text-accent-ink/80 hover:text-accent-ink"
@@ -257,7 +257,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={`${t("watchlistTitle")} (${savedCount})`}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-accent-ink/20 bg-accent-ink/10 px-3 text-xs font-semibold text-accent-ink transition-colors hover:border-accent-ink/35 hover:bg-accent-ink/20 sm:min-h-11"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-accent-ink/20 bg-accent-ink/10 px-3 text-xs font-semibold text-accent-ink transition-colors hover:border-accent-ink/35 hover:bg-accent-ink/20"
             >
               <Bookmark
                 className={`h-4 w-4 ${
@@ -280,7 +280,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
             {/* High-Contrast White Primary Pill CTA on Midnight Slate */}
             <Link
               href="/merchant"
-              className="hidden min-h-10 items-center gap-1.5 rounded-full bg-surface px-4 text-xs font-bold text-brand shadow-xs transition-colors hover:bg-surface-2 sm:inline-flex"
+              className="hidden min-h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-xs font-bold text-brand shadow-xs transition-colors hover:bg-surface-2 sm:inline-flex"
             >
               <Store className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{locale === "am" ? "የነጋዴ ፖርታል" : "Merchant Portal"}</span>
@@ -289,10 +289,10 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
         </div>
       </div>
 
-      {/* Tier 2: Crisp White Sub-Navigation Bar */}
+      {/* Tier 2: Full-Width Crisp White Sub-Navigation Bar (Alibaba proportion) */}
       {!compact && (
         <div className="border-b border-line bg-surface/95 backdrop-blur-md">
-          <div className="no-scrollbar mx-auto flex h-10 max-w-[1680px] items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-6 lg:px-8">
+          <div className="no-scrollbar mx-auto flex h-10 w-full items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-6 lg:px-10">
             <nav
               aria-label="Primary marketplace navigation"
               className="flex shrink-0 items-center gap-5"

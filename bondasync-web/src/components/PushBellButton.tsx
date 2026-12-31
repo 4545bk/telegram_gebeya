@@ -129,7 +129,7 @@ export function PushBellButton({
           ? "Disable deal push notifications"
           : "Enable deal push notifications"
       }
-      className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors sm:h-11 sm:w-11 ${
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
         variant === "dark"
           ? subscribed
             ? "border-surface bg-surface text-brand shadow-xs"
