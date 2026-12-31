@@ -126,7 +126,7 @@ export default async function CityCategoryLandingPage({
       <SiteHeader />
 
       <section className="border-b border-line bg-surface">
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
+        <div className="mx-auto max-w-[1680px] px-4 py-5 sm:px-6 sm:py-7">
           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-ink-2">
             <Link
               href={`/city/${city.slug}`}
@@ -196,7 +196,7 @@ export default async function CityCategoryLandingPage({
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-3 pb-24 pt-5 sm:px-6 md:pb-10"
+        className="mx-auto max-w-[1680px] px-3 pb-24 pt-5 sm:px-6 md:pb-10"
       >
         <CatalogBrowser
           initialSearch={initialSearch}

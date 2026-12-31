@@ -40,7 +40,7 @@ export default async function ShopsDirectoryPage() {
       <SiteHeader />
 
       <section className="border-b border-line bg-surface">
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
+        <div className="mx-auto max-w-[1680px] px-4 py-5 sm:px-6 sm:py-7">
           <Link
             href="/"
             className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
@@ -77,7 +77,7 @@ export default async function ShopsDirectoryPage() {
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 md:pb-12"
+        className="mx-auto max-w-[1680px] px-4 pb-24 pt-6 sm:px-6 md:pb-12"
       >
         <ShopDirectoryClient shops={shops} shopCategories={shopCategories} />
       </main>

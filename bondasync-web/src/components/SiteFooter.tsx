@@ -13,7 +13,7 @@ export function SiteFooter({ note }: SiteFooterProps) {
 
   return (
     <footer className="mt-12 border-t border-line bg-surface pb-[var(--safe-bottom)]">
-      <div className="mx-auto max-w-7xl px-4 py-6 text-xs text-ink-2 sm:px-6">
+      <div className="mx-auto max-w-[1680px] px-4 py-6 text-xs text-ink-2 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line/70 pb-4">
           <span className="font-semibold text-ink">
             {locale === "am" ? "ከተሞች:" : "Shop by city:"}

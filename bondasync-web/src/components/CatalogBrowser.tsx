@@ -1013,7 +1013,7 @@ export function CatalogBrowser({
       )}
 
       {/* Main Layout: Desktop Sticky Sidebar + Paginated Results */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[264px_1fr] lg:items-start lg:gap-7">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_1fr] lg:items-start lg:gap-7 xl:grid-cols-[276px_1fr] xl:gap-8">
         <aside
           aria-label="Filters"
           className="sticky top-[calc(var(--safe-top)+5rem)] hidden max-h-[calc(100dvh-6.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 lg:block"
@@ -1230,9 +1230,9 @@ export function CatalogBrowser({
                 isFetching ? "opacity-65" : "opacity-100"
               }`}
             >
-              {/* Visual Photo Grid: Amazon 2-col on phones, bigger showcase cards on PC (3-col / 4-col 2xl) */}
+              {/* Visual Photo Grid: Amazon 2-col on phones, balanced full-width 4-col/5-col showcase on PC */}
               {visualItems.length > 0 && (
-                <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                   {visualItems.map((item) => (
                     <ProductCard
                       key={item.id}

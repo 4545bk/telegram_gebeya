@@ -62,7 +62,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
   return (
     <header className="z-30 border-b border-line bg-surface/95 pt-[var(--safe-top)] backdrop-blur-md sm:sticky sm:top-0">
       {/* Tier 1: Alibaba × Amazon Main Utility Row */}
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
         <Link
           href="/"
           className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl pr-1 sm:gap-2.5 sm:pr-2"
@@ -282,7 +282,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
       {/* Tier 2: Slim Alibaba × Amazon Sub-Navigation Bar */}
       {!compact && (
         <div className="border-t border-line/70 bg-surface">
-          <div className="no-scrollbar mx-auto flex h-10 max-w-7xl items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-6">
+          <div className="no-scrollbar mx-auto flex h-10 max-w-[1680px] items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-6 lg:px-8">
             <nav
               aria-label="Primary marketplace navigation"
               className="flex shrink-0 items-center gap-5"

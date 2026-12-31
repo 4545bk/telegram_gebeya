@@ -251,7 +251,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-3 pb-10 sm:px-6"
+        className="mx-auto max-w-[1680px] px-3 pb-10 sm:px-6 lg:px-8"
       >
         <HomeShowcase
           shops={shops}

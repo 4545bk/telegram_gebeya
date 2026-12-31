@@ -69,7 +69,7 @@ export default async function TrendingDigestPage() {
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8"
+        className="mx-auto max-w-[1680px] px-3 py-5 sm:px-6 sm:py-8"
       >
         <Link
           href="/"
