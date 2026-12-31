@@ -244,4 +244,13 @@ describe("500K-channel tiering & sharding", () => {
     expect(s1).toBeGreaterThanOrEqual(1);
     expect(s1).toBeLessThanOrEqual(4);
   });
+
+  it("normalizes Ethiopian regional cities alongside Addis Ababa neighborhoods", () => {
+    expect(normalizeAddisLocation(null, "Fresh laptops available in Hawassa / ሀዋሳ")).toBe(
+      "Hawassa"
+    );
+    expect(normalizeAddisLocation(null, "Delivery inside Harar / ሀረር")).toBe("Harar");
+    expect(normalizeAddisLocation(null, "Adama / ናዝሬት electronics shop")).toBe("Adama");
+    expect(normalizeAddisLocation(null, "ባህር ዳር mobile center")).toBe("Bahir Dar");
+  });
 });

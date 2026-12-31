@@ -160,6 +160,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const shop = pickStr(sp.shop).trim().toLowerCase() || "all";
   const size = pickStr(sp.size).trim() || "all";
   const location = pickStr(sp.location).trim() || "all";
+  const city = pickStr(sp.city).trim() || "";
+  const strictCity =
+    pickStr(sp.strictCity) === "1" || pickStr(sp.strictCity) === "true";
   const rawMinPrice = pickStr(sp.minPrice);
   const parsedMinPrice = rawMinPrice ? Number(rawMinPrice) : Number.NaN;
   const minPrice = Number.isFinite(parsedMinPrice) ? parsedMinPrice : null;
@@ -188,6 +191,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       shop,
       size,
       location,
+      city: city || undefined,
+      strictCity,
       minPrice: minPrice ?? undefined,
       maxPrice: maxPrice ?? undefined,
       availableOnly,

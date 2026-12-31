@@ -3,6 +3,7 @@ import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
 import { parseCaptionKeyValues } from "./caption-parser";
+import { detectEthiopianCity, inferItemCity, normalizeCityParam } from "./cities";
 import { detectConciergeIntent } from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
@@ -30,6 +31,7 @@ import {
 } from "./search";
 import { cosineSimilarity, scoreSemanticIntent } from "./semantic";
 import { parseAlertCommand } from "./telegram-bot";
+import { evaluateGroupMessage, parseGroupPriceETB } from "./telegram-group";
 import { computeChannelTrustScore, detectSuspiciousListing } from "./trust";
 
 function makeItem(overrides: Partial<CatalogItem>): CatalogItem {
@@ -470,5 +472,78 @@ describe("Multi-Shop Diversity Interleaver & Silent Cross-Store Feed (UI-1)", ()
     expect(map.get("mileage")).toBe("45,000 Km");
     expect(map.get("battery health")).toBe("98%");
     expect(map.get("contact")).toBe("0900043276");
+  });
+});
+
+describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () => {
+  it("detects English & Amharic Ethiopian regional cities and maps Addis neighborhoods cleanly", () => {
+    expect(detectEthiopianCity("Delivering iPhones in Hawassa / ሀዋሳ")).toBe("Hawassa");
+    expect(detectEthiopianCity("Fresh laptops in ሀረር city")).toBe("Harar");
+    expect(detectEthiopianCity("Nazret / Adama auto market")).toBe("Adama");
+    expect(detectEthiopianCity("ባህር ዳር electronics")).toBe("Bahir Dar");
+    expect(detectEthiopianCity("Bole Medhanialem")).toBe("Addis Ababa");
+    expect(normalizeCityParam("dire-dawa")).toBe("Dire Dawa");
+    expect(normalizeCityParam("all")).toBeNull();
+
+    const hawassaItem = makeItem({
+      id: "hw-1",
+      channel: "hawassaphones",
+      location: "Hawassa",
+    });
+    const addisItem = makeItem({
+      id: "aa-1",
+      channel: "bole_tech",
+      location: "Bole",
+    });
+    expect(inferItemCity(hawassaItem)).toBe("Hawassa");
+    expect(inferItemCity(addisItem)).toBe("Addis Ababa");
+
+    const facets = buildFacets([hawassaItem, addisItem]);
+    expect(facets.cities.find((c) => c.value === "Hawassa")?.count).toBe(1);
+    expect(facets.cities.find((c) => c.value === "Addis Ababa")?.count).toBe(1);
+
+    const parsed = parseSmartQuery("iphone 13 hawassa under 55k");
+    expect(parsed.extractedLocation).toBe("Hawassa");
+    expect(parsed.extractedMaxPrice).toBe(55000);
+  });
+
+  it("accepts real Buy/Sell Telegram group listings and rejects chat, WTB, and betting spam", () => {
+    expect(parseGroupPriceETB("Price 68,000 ETB negotiable 0911223344")).toBe(68000);
+    expect(parseGroupPriceETB("iPhone 13 65k birr")).toBe(65000);
+
+    const validPost = evaluateGroupMessage({
+      text: "iPhone 13 Pro 256GB clean used for sale, Price 68,000 ETB, Hawassa, call 0911223344",
+      hasPhoto: true,
+      senderUsername: "dawit_et",
+    });
+    expect(validPost.accepted).toBe(true);
+    expect(validPost.priceETB).toBe(68000);
+    expect(validPost.city).toBe("Hawassa");
+    expect(validPost.phone).toBe("+251911223344");
+    expect(validPost.sellerHandle).toBe("dawit_et");
+
+    const wtbQuestion = evaluateGroupMessage({
+      text: "Looking for iPhone 13 under 60,000 birr anyone selling in Bole?",
+      hasPhoto: false,
+      senderUsername: "buyer1",
+    });
+    expect(wtbQuestion.accepted).toBe(false);
+    expect(wtbQuestion.reason).toBe("wtb_or_question");
+
+    const bettingSpam = evaluateGroupMessage({
+      text: "Join 1xbet aviator VIP signal channel win 50,000 birr every day!",
+      hasPhoto: true,
+      senderUsername: "spammer",
+    });
+    expect(bettingSpam.accepted).toBe(false);
+    expect(bettingSpam.reason).toBe("spam_rejected");
+
+    const shortChat = evaluateGroupMessage({
+      text: "Selam bro?",
+      hasPhoto: false,
+      senderUsername: "chat1",
+    });
+    expect(shortChat.accepted).toBe(false);
+    expect(shortChat.reason).toBe("too_short");
   });
 });

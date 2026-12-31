@@ -1,3 +1,4 @@
+import { inferItemCity, normalizeCityParam } from "./cities";
 import {
   loadCatalog,
   normalizePostType,
@@ -24,6 +25,8 @@ export interface SearchQuery {
   shop?: string;
   size?: string;
   location?: string;
+  city?: string;
+  strictCity?: boolean;
   minPrice?: number;
   maxPrice?: number;
   availableOnly?: boolean;
@@ -44,6 +47,7 @@ export interface SearchFacets {
   categories: Array<{ value: Category; count: number }>;
   shops: FacetBucket[];
   locations: FacetBucket[];
+  cities: FacetBucket[];
   sizes: FacetBucket[];
   priceBounds: {
     min: number;
@@ -139,6 +143,17 @@ const SMART_LOCATIONS: Array<{ canonical: string; pattern: RegExp }> = [
   { canonical: "Summit", pattern: /\bsummit\b|ሰሚት/i },
   { canonical: "Ayat", pattern: /\bayat\b|አያት/i },
   { canonical: "Lebu", pattern: /\blebu\b|ለቡ/i },
+  { canonical: "Hawassa", pattern: /\b(?:hawassa|awassa)\b|ሀዋሳ|አዋሳ/i },
+  { canonical: "Adama", pattern: /\b(?:adama|nazret)\b|አዳማ|ናዝሬት/i },
+  { canonical: "Bahir Dar", pattern: /\b(?:bahir\s*dar|bahirdar)\b|ባህር\s*ዳር/i },
+  { canonical: "Dire Dawa", pattern: /\b(?:dire\s*dawa|diredawa)\b|ድሬ\s*ዳዋ|ድሬዳዋ/i },
+  { canonical: "Harar", pattern: /\b(?:harar|harer)\b|ሀረር|ሐረር/i },
+  { canonical: "Mekelle", pattern: /\b(?:mekelle|mekele)\b|መቀሌ|መቐለ/i },
+  { canonical: "Gondar", pattern: /\b(?:gondar|gonder)\b|ጎንደር/i },
+  { canonical: "Jimma", pattern: /\b(?:jimma|jima)\b|ጅማ/i },
+  { canonical: "Bishoftu", pattern: /\b(?:bishoftu|debre\s*zeit)\b|ቢሾፍቱ/i },
+  { canonical: "Dessie", pattern: /\b(?:dessie|desse)\b|ደሴ/i },
+  { canonical: "Shashemene", pattern: /\b(?:shashemene|shashamane)\b|ሻሸመኔ/i },
 ];
 
 function parseCompactAmount(rawNum: string, suffix?: string): number | null {
@@ -407,6 +422,7 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
   const catMap = new Map<Category, number>();
   const shopMap = new Map<string, number>();
   const locMap = new Map<string, number>();
+  const cityMap = new Map<string, number>();
   const sizeMap = new Map<string, number>();
   let minPrice = Number.POSITIVE_INFINITY;
   let maxPrice = 0;
@@ -421,6 +437,10 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
     shopMap.set(item.channel, (shopMap.get(item.channel) ?? 0) + 1);
     if (item.location) {
       locMap.set(item.location, (locMap.get(item.location) ?? 0) + 1);
+    }
+    const inferredCity = inferItemCity(item);
+    if (inferredCity) {
+      cityMap.set(inferredCity, (cityMap.get(inferredCity) ?? 0) + 1);
     }
     if (item.size) {
       sizeMap.set(item.size, (sizeMap.get(item.size) ?? 0) + 1);
@@ -447,6 +467,9 @@ export function buildFacets(scopeItems: CatalogItem[]): SearchFacets {
       .map(([value, count]) => ({ value, count }))
       .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
     locations: Array.from(locMap.entries())
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
+    cities: Array.from(cityMap.entries())
       .map(([value, count]) => ({ value, count }))
       .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
     sizes: Array.from(sizeMap.entries())
@@ -563,6 +586,8 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     params.location && params.location !== "all"
       ? params.location.trim()
       : smart.extractedLocation;
+  const preferredCity = normalizeCityParam(params.city);
+  const strictCity = Boolean(params.strictCity && preferredCity);
   const availableOnly = Boolean(params.availableOnly);
   const minPrice =
     typeof params.minPrice === "number" && Number.isFinite(params.minPrice)
@@ -587,7 +612,7 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
       : Math.max(0, Math.floor(params.cursor ?? 0));
 
   const nowMs = Date.now();
-  const scored: Array<{ item: CatalogItem; score: number }> = [];
+  const scored: Array<{ item: CatalogItem; score: number; localMatch: boolean }> = [];
   const explicitTextQuery = Boolean(rawQ && EXPLICIT_TEXT_SECTOR_QUERY_REGEX.test(rawQ));
   const shoppingDefaultMode = !shopScope && !sector && !explicitTextQuery;
 
@@ -606,6 +631,9 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     if (category && item.category !== category) continue;
     if (size && (item.size ?? "").toLowerCase() !== size.toLowerCase()) continue;
     if (location && (item.location ?? "").toLowerCase() !== location.toLowerCase()) continue;
+    const itemCity = preferredCity ? inferItemCity(item) : null;
+    const localMatch = Boolean(preferredCity && itemCity === preferredCity);
+    if (strictCity && !localMatch) continue;
     if (availableOnly && item.status === "sold") continue;
     if (minPrice !== null && (item.priceETB === null || item.priceETB < minPrice)) {
       continue;
@@ -630,8 +658,11 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     } else if (semanticBoost > 0) {
       score += semanticBoost;
     }
+    if (localMatch) {
+      score += 45;
+    }
 
-    scored.push({ item, score });
+    scored.push({ item, score, localMatch });
   }
 
   scored.sort((a, b) => {
@@ -639,6 +670,15 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     if (shopScope && (effectiveSort === "newest" || effectiveSort === "relevance")) {
       const pinDiff = Number(b.item.pinned === true) - Number(a.item.pinned === true);
       if (pinDiff !== 0) return pinDiff;
+    }
+    // Local-first Ethiopian city boost when shopper selects a city (e.g. Hawassa / Harar)
+    if (
+      preferredCity &&
+      !strictCity &&
+      (effectiveSort === "newest" || effectiveSort === "relevance")
+    ) {
+      const localDiff = Number(b.localMatch) - Number(a.localMatch);
+      if (localDiff !== 0) return localDiff;
     }
     if (effectiveSort === "price_asc") {
       return (
@@ -663,10 +703,19 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   });
 
   // UI-1.3: Mix shops cleanly across rows in global "All" / multi-shop browse so 1 shop never dominates 2 rows
-  const ordered =
-    !shopScope && (effectiveSort === "newest" || effectiveSort === "relevance")
-      ? interleaveDiverseCatalog(scored, 6)
-      : scored;
+  let ordered = scored;
+  if (!shopScope && (effectiveSort === "newest" || effectiveSort === "relevance")) {
+    if (preferredCity && !strictCity) {
+      const locals = scored.filter((entry) => entry.localMatch);
+      const others = scored.filter((entry) => !entry.localMatch);
+      ordered = [
+        ...interleaveDiverseCatalog(locals, 6),
+        ...interleaveDiverseCatalog(others, 6),
+      ];
+    } else {
+      ordered = interleaveDiverseCatalog(scored, 6);
+    }
+  }
 
   // If the in-memory warm window hit its 2,000-doc ceiling on an unfiltered browse, verify exact DB total
   let total = ordered.length;

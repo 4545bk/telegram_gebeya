@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import {
   Bookmark,
   Briefcase,
+  Check,
+  ChevronDown,
   Flame,
   LayoutGrid,
   MapPin,
   Store,
 } from "lucide-react";
+import { ETHIOPIAN_CITIES, getCityLabel } from "@/lib/cities";
+import { useCity } from "./CityProvider";
 import { useLanguage } from "./LanguageProvider";
 import { useWatchlist } from "./WatchlistProvider";
 
@@ -22,7 +27,28 @@ interface SiteHeaderProps {
 
 export function SiteHeader({ compact = false }: SiteHeaderProps) {
   const { locale, setLocale, t } = useLanguage();
+  const { city, strictCity, setCity, setStrictCity } = useCity();
   const { savedCount, setDrawerOpen } = useWatchlist();
+  const [cityOpen, setCityOpen] = useState(false);
+  const cityMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!cityOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (cityMenuRef.current && !cityMenuRef.current.contains(e.target as Node)) {
+        setCityOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCityOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [cityOpen]);
 
   const openMegaMenu = () => {
     if (typeof window !== "undefined") {
@@ -53,11 +79,129 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
         </Link>
 
         <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium sm:gap-2.5">
-          {/* Deliver / Market indicator (Alibaba top utility style) */}
-          <span className="hidden items-center gap-1 text-ink-2 md:inline-flex">
-            <MapPin className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-            <span>Addis · ETB</span>
-          </span>
+          {/* Interactive All-Ethiopia City Switcher (Alibaba/Amazon style) */}
+          <div ref={cityMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setCityOpen((prev) => !prev)}
+              aria-expanded={cityOpen}
+              aria-haspopup="listbox"
+              aria-label={
+                locale === "am" ? "ከተማ ይምረጡ" : "Choose Ethiopian city"
+              }
+              className={`inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
+                city
+                  ? "border-accent/40 bg-accent-soft text-accent"
+                  : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink"
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              <span className="max-w-[84px] truncate sm:max-w-[120px]">
+                {getCityLabel(city, locale)}
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                  cityOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {cityOpen && (
+              <div
+                role="listbox"
+                aria-label={locale === "am" ? "የኢትዮጵያ ከተሞች" : "Ethiopian cities"}
+                className="ios-pop absolute right-0 top-[calc(100%+6px)] z-50 w-64 overflow-hidden rounded-2xl border border-line bg-surface p-2 shadow-modal"
+              >
+                <div className="px-2.5 pb-1.5 pt-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
+                    {locale === "am" ? "ከተማዎን ይምረጡ" : "Shop by Ethiopian City"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-ink-2">
+                    {locale === "am"
+                      ? "የከተማዎ ሱቆች መጀመሪያ ይታያሉ"
+                      : "Boosts local shops to the top first"}
+                  </p>
+                </div>
+
+                <div className="max-h-64 space-y-0.5 overflow-y-auto py-1">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={city === null}
+                    onClick={() => {
+                      setCity(null);
+                      setCityOpen(false);
+                    }}
+                    className={`flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-semibold transition-colors ${
+                      city === null
+                        ? "bg-accent-soft text-accent"
+                        : "text-ink hover:bg-surface-2"
+                    }`}
+                  >
+                    <span>
+                      {locale === "am" ? "መላው ኢትዮጵያ (ሁሉም)" : "All Ethiopia"}
+                    </span>
+                    {city === null && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                  </button>
+
+                  {ETHIOPIAN_CITIES.map((entry) => {
+                    const active = city === entry.name;
+                    return (
+                      <button
+                        key={entry.slug}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => {
+                          setCity(entry.name);
+                          setCityOpen(false);
+                        }}
+                        className={`flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-accent-soft font-semibold text-accent"
+                            : "text-ink hover:bg-surface-2"
+                        }`}
+                      >
+                        <span className="truncate">
+                          {locale === "am" ? entry.am : entry.name}
+                          <span className="ml-1.5 text-[11px] text-ink-3">
+                            {locale === "am" ? entry.name : entry.am}
+                          </span>
+                        </span>
+                        {active && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {city && (
+                  <div className="mt-1 border-t border-line pt-2">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={strictCity}
+                      onClick={() => setStrictCity(!strictCity)}
+                      className="flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 text-left text-[11px] font-semibold text-ink transition-colors hover:bg-surface-2"
+                    >
+                      <span>
+                        {locale === "am"
+                          ? `የ${getCityLabel(city, "am")} ብቻ አሳይ`
+                          : `Only show ${city}`}
+                      </span>
+                      <span
+                        className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
+                          strictCity ? "bg-accent justify-end" : "bg-line justify-start"
+                        }`}
+                      >
+                        <span className="h-4 w-4 rounded-full bg-surface shadow-xs" />
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* EN / አማ Bilingual Toggle */}
           <div

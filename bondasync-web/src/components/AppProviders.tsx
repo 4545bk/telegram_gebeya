@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { CityProvider } from "./CityProvider";
 import { LanguageProvider } from "./LanguageProvider";
 import { WatchlistDrawer } from "./WatchlistDrawer";
 import { WatchlistProvider } from "./WatchlistProvider";
@@ -8,10 +9,12 @@ import { WatchlistProvider } from "./WatchlistProvider";
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <LanguageProvider>
-      <WatchlistProvider>
-        {children}
-        <WatchlistDrawer />
-      </WatchlistProvider>
+      <CityProvider>
+        <WatchlistProvider>
+          {children}
+          <WatchlistDrawer />
+        </WatchlistProvider>
+      </CityProvider>
     </LanguageProvider>
   );
 }

@@ -84,6 +84,17 @@ const ADDIS_LOCATIONS: Array<{ canonical: string; pattern: RegExp }> = [
   { canonical: "Goro", pattern: /\bgoro\b|ጎሮ/i },
   { canonical: "Arat Kilo", pattern: /arat\s*kilo|4\s*kilo|አራት\s*ኪሎ/i },
   { canonical: "Stadium", pattern: /\bstadium\b|ስታዲየም/i },
+  { canonical: "Hawassa", pattern: /\b(?:hawassa|awassa|hawasa)\b|ሀዋሳ|ሃዋሳ|አዋሳ/i },
+  { canonical: "Adama", pattern: /\b(?:adama|nazret|nazreth)\b|አዳማ|ናዝሬት/i },
+  { canonical: "Bahir Dar", pattern: /\b(?:bahir\s*dar|bahirdar)\b|ባህር\s*ዳር|ባሕር\s*ዳር/i },
+  { canonical: "Dire Dawa", pattern: /\b(?:dire\s*dawa|diredawa)\b|ድሬ\s*ዳዋ|ድሬዳዋ/i },
+  { canonical: "Harar", pattern: /\b(?:harar|harer|harari)\b|ሀረር|ሐረር|ሃረር/i },
+  { canonical: "Mekelle", pattern: /\b(?:mekelle|mekele)\b|መቀሌ|መቐለ|መቀለ/i },
+  { canonical: "Gondar", pattern: /\b(?:gondar|gonder)\b|ጎንደር|ጐንደር/i },
+  { canonical: "Jimma", pattern: /\b(?:jimma|jima)\b|ጅማ/i },
+  { canonical: "Bishoftu", pattern: /\b(?:bishoftu|debre\s*zeit|debrezeit)\b|ቢሾፍቱ|ደብረ\s*ዘይት/i },
+  { canonical: "Dessie", pattern: /\b(?:dessie|desse|dese)\b|ደሴ/i },
+  { canonical: "Shashemene", pattern: /\b(?:shashemene|shashamane)\b|ሻሸመኔ/i },
   { canonical: "Addis Ababa", pattern: /addis\s*ababa|አዲስ\s*አበባ/i },
 ];
 

@@ -35,6 +35,10 @@ export async function GET(request: Request) {
       shop: searchParams.get("shop") ?? undefined,
       size: searchParams.get("size") ?? undefined,
       location: searchParams.get("location") ?? undefined,
+      city: searchParams.get("city") ?? undefined,
+      strictCity:
+        searchParams.get("strictCity") === "1" ||
+        searchParams.get("strictCity") === "true",
       minPrice: parseOptionalNumber(searchParams.get("minPrice")),
       maxPrice: parseOptionalNumber(searchParams.get("maxPrice")),
       availableOnly:

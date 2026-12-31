@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, Check, ChevronDown, Loader2, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { Bell, Check, ChevronDown, Loader2, MapPin, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { getCityLabel } from "@/lib/cities";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
 import {
@@ -15,6 +16,7 @@ import {
 import type { SearchResponse, SearchSuggestion, SortMode } from "@/lib/search";
 import { haptic } from "@/lib/telegram";
 import { CATEGORY_META } from "./categories";
+import { useCity } from "./CityProvider";
 import { Dialog } from "./Dialog";
 import { FilterPanel } from "./FilterPanel";
 import { ImageLightbox } from "./ImageLightbox";
@@ -54,6 +56,7 @@ export function CatalogBrowser({
   lockedShop,
 }: CatalogBrowserProps) {
   const { locale, t } = useLanguage();
+  const { city: preferredCity, strictCity, setCity: setPreferredCity, setStrictCity } = useCity();
   const [items, setItems] = useState<CatalogItem[]>(initialSearch.items);
   const [total, setTotal] = useState<number>(initialSearch.total);
   const [page, setPage] = useState<number>(initialSearch.page ?? initialFilters.page ?? 1);
@@ -119,6 +122,10 @@ export function CatalogBrowser({
       if (effectiveShop) sp.set("shop", effectiveShop);
       if (selectedSize !== "all") sp.set("size", selectedSize);
       if (selectedLocation !== "all") sp.set("location", selectedLocation);
+      if (!lockedShop && preferredCity) {
+        sp.set("city", preferredCity);
+        if (strictCity) sp.set("strictCity", "1");
+      }
       if (minPrice !== null) sp.set("minPrice", String(minPrice));
       if (maxPrice !== null) sp.set("maxPrice", String(maxPrice));
       if (availableOnly) sp.set("available", "1");
@@ -136,6 +143,8 @@ export function CatalogBrowser({
       selectedShop,
       selectedSize,
       selectedLocation,
+      preferredCity,
+      strictCity,
       minPrice,
       maxPrice,
       availableOnly,
@@ -158,6 +167,10 @@ export function CatalogBrowser({
       if (!lockedShop && selectedShop !== "all") next.set("shop", selectedShop);
       if (selectedSize !== "all") next.set("size", selectedSize);
       if (selectedLocation !== "all") next.set("location", selectedLocation);
+      if (!lockedShop && preferredCity) {
+        next.set("city", preferredCity);
+        if (strictCity) next.set("strictCity", "1");
+      }
       if (minPrice !== null) next.set("minPrice", String(minPrice));
       if (maxPrice !== null) next.set("maxPrice", String(maxPrice));
       if (availableOnly) next.set("available", "1");
@@ -181,6 +194,8 @@ export function CatalogBrowser({
       selectedShop,
       selectedSize,
       selectedLocation,
+      preferredCity,
+      strictCity,
       minPrice,
       maxPrice,
       availableOnly,
@@ -1081,6 +1096,64 @@ export function CatalogBrowser({
               </div>
             )}
           </div>
+
+          {!lockedShop && preferredCity && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/25 bg-accent-soft/60 px-3.5 py-2 text-xs">
+              <div className="flex items-center gap-2 text-ink">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                <span>
+                  {strictCity ? (
+                    locale === "am" ? (
+                      <>
+                        የ<strong>{getCityLabel(preferredCity, "am")}</strong> እቃዎች ብቻ
+                      </>
+                    ) : (
+                      <>
+                        Showing <strong>{preferredCity}</strong> listings only
+                      </>
+                    )
+                  ) : locale === "am" ? (
+                    <>
+                      የ<strong>{getCityLabel(preferredCity, "am")}</strong> ሱቆች መጀመሪያ + መላው ኢትዮጵያ
+                    </>
+                  ) : (
+                    <>
+                      Showing <strong>{preferredCity}</strong> shops first · plus national Ethiopia
+                    </>
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStrictCity(!strictCity);
+                    setPage(1);
+                  }}
+                  className="inline-flex min-h-8 items-center rounded-full border border-accent/35 bg-surface px-2.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                >
+                  {strictCity
+                    ? locale === "am"
+                      ? "መላው ኢትዮጵያንም አሳይ"
+                      : "Include all Ethiopia"
+                    : locale === "am"
+                      ? `የ${getCityLabel(preferredCity, "am")} ብቻ`
+                      : `Only ${preferredCity}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreferredCity(null);
+                    setPage(1);
+                  }}
+                  aria-label="Reset city preference"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {fetchError && (
             <div

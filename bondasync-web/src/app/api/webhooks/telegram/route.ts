@@ -1,6 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import type { Category, Condition, ListingStatus } from "@/lib/listings";
+import { detectEthiopianCity } from "@/lib/cities";
+import {
+  invalidateCatalogCache,
+  type Category,
+  type Condition,
+  type ListingStatus,
+} from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
 import {
   handleBotMessage,
@@ -8,6 +14,7 @@ import {
   type TelegramBotMessage,
   type TelegramInlineQuery,
 } from "@/lib/telegram-bot";
+import { evaluateGroupMessage } from "@/lib/telegram-group";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +42,33 @@ interface TelegramChannelPost {
   };
 }
 
+interface TelegramGroupMessage extends TelegramBotMessage {
+  date?: number;
+  edit_date?: number;
+  caption?: string;
+  media_group_id?: string;
+  photo?: TelegramPhotoSize[];
+  from?: {
+    id: number;
+    is_bot?: boolean;
+    username?: string;
+    first_name?: string;
+  };
+  chat: {
+    id: number;
+    type: string;
+    title?: string;
+    username?: string;
+  };
+}
+
 interface TelegramWebhookUpdate {
   update_id?: number;
   channel_post?: TelegramChannelPost;
   edited_channel_post?: TelegramChannelPost;
   inline_query?: TelegramInlineQuery;
-  message?: TelegramBotMessage;
+  message?: TelegramGroupMessage;
+  edited_message?: TelegramGroupMessage;
 }
 
 const SOLD_REGEX = /sold\s*out|\bsold\b|ተሽጧል|ተሸጧል/i;
@@ -157,8 +185,10 @@ export async function GET() {
     capabilities: [
       "channel_post",
       "edited_channel_post",
+      "group_buy_sell_message",
+      "edited_group_message",
       "inline_query",
-      "commands (/start, /search, /alert, /alerts, /verify)",
+      "commands (/start, /search, /alert, /alerts, /verify, /login)",
     ],
   });
 }
@@ -187,13 +217,192 @@ export async function POST(request: Request) {
       });
     }
 
-    if (update.message) {
-      const res = await handleBotMessage(update.message);
-      return NextResponse.json({
-        ok: true,
-        action: "bot_message",
-        command: res.command,
-      });
+    const groupOrPrivateMsg = update.edited_message ?? update.message;
+    if (groupOrPrivateMsg) {
+      const chatType = groupOrPrivateMsg.chat?.type;
+      const msgText = (groupOrPrivateMsg.text ?? groupOrPrivateMsg.caption ?? "").trim();
+
+      // Private chats or explicit slash commands -> Bot command handler
+      if (
+        chatType === "private" ||
+        (!update.edited_message && /^\/(?:start|help|search|alert|alerts|verify|login)\b/i.test(msgText))
+      ) {
+        const res = await handleBotMessage(groupOrPrivateMsg);
+        return NextResponse.json({
+          ok: true,
+          action: "bot_message",
+          command: res.command,
+        });
+      }
+
+      // Public Buy/Sell Supergroup Ingestion (e.g. t.me/usedphones1329)
+      if (
+        (chatType === "group" || chatType === "supergroup") &&
+        groupOrPrivateMsg.chat?.username &&
+        Number.isInteger(groupOrPrivateMsg.message_id)
+      ) {
+        const groupHandle = groupOrPrivateMsg.chat.username.trim().toLowerCase();
+        const messageId = groupOrPrivateMsg.message_id;
+        const photos = Array.isArray(groupOrPrivateMsg.photo) ? groupOrPrivateMsg.photo : [];
+        const largestPhoto = photos.length > 0 ? photos[photos.length - 1] : null;
+        const photoCount = largestPhoto ? 1 : 0;
+
+        const db = await getMongoDb();
+        if (!db) {
+          return NextResponse.json({ ok: true, action: "ignored", reason: "mongodb_unconfigured" });
+        }
+
+        const now = new Date();
+        const shopsCol = db.collection("shops");
+        const productsCol = db.collection("products");
+        const status: ListingStatus = SOLD_REGEX.test(msgText) ? "sold" : "available";
+
+        if (update.edited_message) {
+          const existing = await productsCol.findOne({ channel: groupHandle, messageId });
+          if (existing) {
+            const parsedPrice = parsePriceETB(msgText);
+            const updateSet: Record<string, unknown> = {
+              rawCaption: msgText,
+              contentHash: computeContentHash(msgText, photoCount),
+              status,
+              updatedAt: now,
+            };
+            const updateOps: Record<string, unknown> = { $set: updateSet };
+            if (
+              parsedPrice !== null &&
+              typeof existing.priceETB === "number" &&
+              parsedPrice !== existing.priceETB
+            ) {
+              updateSet.priceETB = parsedPrice;
+              updateOps.$push = { priceHistory: { priceETB: parsedPrice, recordedAt: now } };
+            }
+            await productsCol.updateOne({ channel: groupHandle, messageId }, updateOps);
+            invalidateCatalogCache();
+            return NextResponse.json({
+              ok: true,
+              action: "group_updated",
+              channel: groupHandle,
+              messageId,
+              status,
+            });
+          }
+          return NextResponse.json({ ok: true, action: "ignored", reason: "group_edit_not_indexed" });
+        }
+
+        const evaluation = evaluateGroupMessage({
+          text: msgText,
+          hasPhoto: photoCount > 0,
+          senderUsername: groupOrPrivateMsg.from?.username,
+          senderIsBot: groupOrPrivateMsg.from?.is_bot,
+        });
+
+        if (!evaluation.accepted) {
+          return NextResponse.json({
+            ok: true,
+            action: "ignored",
+            reason: evaluation.reason ?? "group_noise",
+          });
+        }
+
+        const groupDoc = await shopsCol.findOneAndUpdate(
+          { telegramHandle: groupHandle },
+          {
+            $set: {
+              name: groupOrPrivateMsg.chat.title?.trim() || `@${groupHandle}`,
+              syncMode: "bot",
+              botConnected: true,
+              isGroup: true,
+              lastSyncedAt: now,
+              lastSuccessAt: now,
+              healthStatus: "healthy",
+              consecutiveFailures: 0,
+              backoffUntil: null,
+              updatedAt: now,
+            },
+            $setOnInsert: {
+              slug: groupHandle,
+              telegramHandle: groupHandle,
+              bio: "Open community Buy & Sell Telegram group",
+              phone: null,
+              location: evaluation.city,
+              lastMessageId: messageId,
+              claimed: false,
+              featured: false,
+              isActive: true,
+              createdAt: now,
+            },
+          },
+          { upsert: true, returnDocument: "after" }
+        );
+
+        const { category, subCategory } = parseCategory(msgText);
+        const title = buildTitle(msgText, category, messageId);
+        const postedAt = groupOrPrivateMsg.date
+          ? new Date(groupOrPrivateMsg.date * 1000)
+          : now;
+
+        await productsCol.updateOne(
+          { channel: groupHandle, messageId },
+          {
+            $set: {
+              shopId: groupDoc?._id ?? null,
+              channel: groupHandle,
+              messageId,
+              postUrl: `https://t.me/${groupHandle}/${messageId}`,
+              rawCaption: msgText,
+              contentHash: computeContentHash(msgText, photoCount),
+              postedAt,
+              source: "telegram_group",
+              sourceType: "group",
+              sellerHandle: evaluation.sellerHandle,
+              telegramFileId: largestPhoto?.file_id ?? null,
+              mediaGroupId: groupOrPrivateMsg.media_group_id ?? null,
+              aiExtracted: false,
+              extractionMethod: "fast-path",
+              isProduct: true,
+              title,
+              category,
+              subCategory,
+              size: parseSize(msgText),
+              condition: parseCondition(msgText),
+              priceETB: evaluation.priceETB,
+              currency: "ETB",
+              phone: evaluation.phone,
+              location: evaluation.city,
+              status,
+              updatedAt: now,
+            },
+            $setOnInsert: {
+              viewsRaw: null,
+              images: [],
+              sourcePhotoCount: photoCount,
+              brand: null,
+              color: null,
+              soldReports: 0,
+              priceHistory:
+                evaluation.priceETB !== null
+                  ? [{ priceETB: evaluation.priceETB, recordedAt: now }]
+                  : [],
+              createdAt: now,
+            },
+          },
+          { upsert: true }
+        );
+
+        invalidateCatalogCache();
+        return NextResponse.json({
+          ok: true,
+          action: "group_upserted",
+          channel: groupHandle,
+          messageId,
+          category,
+          city: evaluation.city,
+          sellerHandle: evaluation.sellerHandle,
+          status,
+        });
+      }
+
+      return NextResponse.json({ ok: true, action: "ignored", reason: "unsupported_chat" });
     }
 
     const isEdit = Boolean(update.edited_channel_post);
@@ -281,6 +490,7 @@ export async function POST(request: Request) {
         }
 
         await productsCol.updateOne({ channel, messageId }, updateOps);
+        invalidateCatalogCache();
         return NextResponse.json({
           ok: true,
           action: "updated",
@@ -329,6 +539,7 @@ export async function POST(request: Request) {
           priceETB: parsedPrice,
           currency: "ETB",
           phone: parsePhone(rawCaption),
+          location: detectEthiopianCity(rawCaption),
           status,
           updatedAt: now,
         },
@@ -338,7 +549,6 @@ export async function POST(request: Request) {
           sourcePhotoCount: photoCount,
           brand: null,
           color: null,
-          location: null,
           soldReports: 0,
           priceHistory:
             parsedPrice !== null
@@ -350,6 +560,7 @@ export async function POST(request: Request) {
       { upsert: true }
     );
 
+    invalidateCatalogCache();
     return NextResponse.json({
       ok: true,
       action: "upserted",
