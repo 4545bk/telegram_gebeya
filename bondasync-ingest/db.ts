@@ -444,7 +444,7 @@ export async function dispatchBuyerAlertsForNewProduct(
 
   const siteUrl = (
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    "https://telegram-gebeya.vercel.app"
+    "https://hulutera.com"
   ).replace(/\/+$/, "");
 
   const deliveriesCol = store.db.collection("alert_deliveries");

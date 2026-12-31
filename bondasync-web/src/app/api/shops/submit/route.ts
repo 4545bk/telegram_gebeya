@@ -123,15 +123,15 @@ export async function POST(request: Request) {
     { upsert: true }
   );
 
-  // Queue immediate high-priority sync for the ingest worker
+  // Queue immediate high-priority sync matching bondasync-ingest sync_queue schema
   await db.collection("sync_queue").updateOne(
-    { telegramHandle: channel, status: "pending" },
+    { channel, status: "queued" },
     {
       $set: {
-        telegramHandle: channel,
-        status: "pending",
-        priority: 10,
+        channel,
+        status: "queued",
         reason: "public_submission",
+        requestedAt: now,
         updatedAt: now,
       },
       $setOnInsert: { createdAt: now },

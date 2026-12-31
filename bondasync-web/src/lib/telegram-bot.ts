@@ -1,7 +1,13 @@
+import {
+  decodeAlertStartPayload,
+  encodeAlertStartPayload,
+} from "./alert-deeplink";
 import { invalidateCatalogCache } from "./listings";
 import { createMerchantMagicToken } from "./merchant-auth";
 import { getMongoDb } from "./mongo";
 import { searchCatalog } from "./search";
+
+export { decodeAlertStartPayload, encodeAlertStartPayload };
 
 export interface TelegramInlineQuery {
   id: string;
@@ -153,8 +159,52 @@ export async function handleBotMessage(
   const chatId = message.chat.id;
   if (!text) return { ok: true, command: "empty" };
 
-  // /start or /help
+  // /start <deep-link> or /help
   if (/^\/(?:start|help)\b/i.test(text)) {
+    const startArg = text.replace(/^\/(?:start|help)(?:@\w+)?\s*/i, "").trim();
+    const deepAlert = startArg ? decodeAlertStartPayload(startArg) : null;
+
+    if (deepAlert) {
+      const db = await getMongoDb();
+      if (db) {
+        const alertsCol = db.collection("buyer_alerts");
+        const existingCount = await alertsCol.countDocuments({
+          chatId,
+          active: true,
+        });
+        if (existingCount < 10) {
+          const now = new Date();
+          await alertsCol.updateOne(
+            { chatId, keywordLower: deepAlert.keyword.toLowerCase() },
+            {
+              $set: {
+                chatId,
+                username: message.from?.username ?? null,
+                keyword: deepAlert.keyword,
+                keywordLower: deepAlert.keyword.toLowerCase(),
+                maxPriceETB: deepAlert.maxPriceETB,
+                active: true,
+                updatedAt: now,
+              },
+              $setOnInsert: { createdAt: now },
+            },
+            { upsert: true }
+          );
+          const budgetText = deepAlert.maxPriceETB
+            ? ` under ${deepAlert.maxPriceETB.toLocaleString("en-US")} ETB`
+            : "";
+          await callTelegramApi("sendMessage", {
+            chat_id: chatId,
+            text: `✅ Instant alert activated!\nWe will message you on Telegram the moment a new "${deepAlert.keyword}"${budgetText} drops on HuluTera.\n\nSend /alerts anytime to view or clear your alerts.`,
+            reply_markup: {
+              inline_keyboard: [[{ text: "Continue browsing HuluTera", url: SITE_URL }]],
+            },
+          });
+          return { ok: true, command: "start_alert_created" };
+        }
+      }
+    }
+
     const reply = [
       "🇪🇹 Welcome to HuluTera (ሁሉ ተራ)!",
       "የኢትዮጵያ ቴሌግራም ሱቆች በአንድ ፍለጋ።",

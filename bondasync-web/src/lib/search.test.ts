@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
+import {
+  decodeAlertStartPayload,
+  encodeAlertStartPayload,
+} from "./alert-deeplink";
 import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
 import { parseCaptionKeyValues } from "./caption-parser";
 import {
@@ -560,5 +564,23 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(isBlockedChannelContent("hawassaphones", "Hawassa Phones", "iPhone & Samsung")).toBe(
       false
     );
+  });
+
+  it("round-trips 1-tap Telegram Bot /start alert deep-link payloads safely", () => {
+    const payload = encodeAlertStartPayload("iPhone 13 Pro", 75000);
+    expect(payload).toBe("alert_iphone_13_pro__75000");
+    expect(payload && payload.length <= 64).toBe(true);
+    expect(decodeAlertStartPayload(payload!)).toEqual({
+      keyword: "iphone 13 pro",
+      maxPriceETB: 75000,
+    });
+
+    const noBudget = encodeAlertStartPayload("Honda Fit", null);
+    expect(noBudget).toBe("alert_honda_fit");
+    expect(decodeAlertStartPayload(noBudget!)).toEqual({
+      keyword: "honda fit",
+      maxPriceETB: null,
+    });
+    expect(decodeAlertStartPayload("random_payload")).toBeNull();
   });
 });

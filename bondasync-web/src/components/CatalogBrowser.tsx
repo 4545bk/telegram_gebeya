@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, Check, ChevronDown, Loader2, MapPin, RotateCcw, Search, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { Bell, Check, ChevronDown, Loader2, MapPin, RotateCcw, Search, Send, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { encodeAlertStartPayload } from "@/lib/alert-deeplink";
 import { getCityLabel } from "@/lib/cities";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
@@ -531,6 +532,18 @@ export function CatalogBrowser({
     "ios-press flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors";
   const chipOff = "border-line-strong bg-surface text-ink";
   const chipOn = "border-accent bg-accent-soft text-ink ring-1 ring-accent";
+
+  const telegramAlertUrl = useMemo(() => {
+    const qTrim = query.trim();
+    if (qTrim.length < 2) return null;
+    const payload = encodeAlertStartPayload(qTrim, maxPrice);
+    if (!payload) return null;
+    const bot =
+      (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "HuluTeraBot")
+        .trim()
+        .replace(/^@+/, "") || "HuluTeraBot";
+    return `https://t.me/${bot}?start=${encodeURIComponent(payload)}`;
+  }, [query, maxPrice]);
 
   return (
     <div ref={resultsTopRef} className="scroll-mt-20 space-y-5">
@@ -1067,7 +1080,18 @@ export function CatalogBrowser({
             </p>
 
             {hasActiveFilters && (
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {telegramAlertUrl && (
+                  <a
+                    href={telegramAlertUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-3 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover lg:min-h-8"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{locale === "am" ? "የቴሌግራም ማሳወቂያ" : "Telegram Alert"}</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={handleSaveCurrentSearch}
@@ -1170,14 +1194,35 @@ export function CatalogBrowser({
                 {t("noMatchesTitle")}
               </p>
               <p className="mt-1.5 text-sm text-ink-2">{t("noMatchesBody")}</p>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                {t("clearAllFilters")}
-              </button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                {telegramAlertUrl && (
+                  <a
+                    href={telegramAlertUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {locale === "am"
+                        ? `"${query.trim()}" ሲመጣ በቴሌግራም አሳውቀኝ`
+                        : `Alert me on Telegram for "${query.trim()}"`}
+                    </span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors ${
+                    telegramAlertUrl
+                      ? "border border-line bg-surface-2 text-ink hover:border-line-strong"
+                      : "bg-accent text-accent-ink hover:bg-accent-hover"
+                  }`}
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  {t("clearAllFilters")}
+                </button>
+              </div>
             </div>
           ) : (
             <div
