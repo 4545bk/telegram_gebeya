@@ -24,7 +24,7 @@ export interface ConciergeResult {
 }
 
 const STOP_PHRASES = [
-  /\b(?:find\s+me|show\s+me|i\s+want|i\s+need|looking\s+for|search\s+for|can\s+you\s+find|please|best|good|cheap|nice|around|for\s+university|in\s+addis\s+ababa|in\s+ethiopia|ethiopian)\b/gi,
+  /\b(?:find\s+me|show\s+me|i\s+want|i\s+need|looking\s+for|search\s+for|can\s+you\s+find|please|best|good|cheap|nice|clean|fresh|affordable|budget|quality|original|around|for\s+university|in\s+addis\s+ababa|in\s+ethiopia|ethiopian)\b/gi,
   /\b(?:a|an|the|some|any|for|me|my|with|that|is|are|or|and)\b/gi,
 ];
 
