@@ -3,6 +3,7 @@ import {
   chunkItems,
   mergeWithIntegrityGuards,
   polishListingTitle,
+  quantizeEmbedding,
   splitBatchEligiblePosts,
 } from "./batch-ai";
 import {
@@ -313,5 +314,6 @@ describe("Phase 1: 10x Gemini Batching, Title Polish & Integrity Guards", () => 
     expect(guarded.location).toBe("Hawassa");
     expect(guarded.status).toBe("sold");
     expect(guarded.title).toBe("Dell XPS 13");
+    expect(quantizeEmbedding([3, 4, 0], 3)).toEqual([0.6, 0.8, 0]);
   });
 });

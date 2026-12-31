@@ -93,6 +93,7 @@ interface RawIngestRecord {
   status?: ListingStatus;
   pinned?: boolean;
   soldReports?: number;
+  embedding?: number[] | null;
 }
 
 export interface CatalogItem {
@@ -129,6 +130,7 @@ export interface CatalogItem {
   status: ListingStatus;
   pinned?: boolean;
   soldReports: number;
+  embedding?: number[] | null;
 }
 
 export interface ShopSummary {
@@ -387,6 +389,7 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     status,
     pinned: raw.pinned === true,
     soldReports: typeof raw.soldReports === "number" ? raw.soldReports : 0,
+    embedding: Array.isArray(raw.embedding) ? raw.embedding : null,
   };
 }
 
@@ -608,6 +611,7 @@ async function fetchCatalogFresh(
                 status: 1,
                 pinned: 1,
                 soldReports: 1,
+                embedding: 1,
               },
             }
           )

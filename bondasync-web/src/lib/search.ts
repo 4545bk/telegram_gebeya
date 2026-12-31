@@ -1,5 +1,10 @@
 import { inferItemCity, normalizeCityParam } from "./cities";
 import {
+  embedQueryVector,
+  isVectorSearchConfigured,
+  scoreVectorSimilarity,
+} from "./embeddings";
+import {
   loadCatalog,
   normalizePostType,
   type CatalogItem,
@@ -616,6 +621,13 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   const explicitTextQuery = Boolean(rawQ && EXPLICIT_TEXT_SECTOR_QUERY_REGEX.test(rawQ));
   const shoppingDefaultMode = !shopScope && !sector && !explicitTextQuery;
 
+  // Phase 3: Hybrid BGE-M3 multilingual vector search (zero overhead if unconfigured or no vectors indexed yet)
+  const hasAnyEmbeddings =
+    rawQ.length >= 3 &&
+    isVectorSearchConfigured() &&
+    allItems.some((item) => Array.isArray(item.embedding) && item.embedding.length > 0);
+  const queryVector = hasAnyEmbeddings ? await embedQueryVector(rawQ) : null;
+
   for (const item of allItems) {
     const itemSector = item.postType ?? "product";
     if (sector && itemSector !== sector) continue;
@@ -648,15 +660,19 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
 
     let score = scoreItem(item, tokenGroups, nowMs);
     const semanticBoost = rawQ ? scoreSemanticIntent(item, rawQ) : 0;
+    const vectorBoost = queryVector
+      ? scoreVectorSimilarity(item.embedding, queryVector)
+      : 0;
+    const combinedSemantic = semanticBoost + vectorBoost;
     if (score < 0) {
-      // Allow high-confidence conceptual semantic matches (e.g. "gift for mom", "university laptop")
-      if (semanticBoost >= 18) {
-        score = semanticBoost;
+      // Allow high-confidence conceptual or multilingual vector matches
+      if (combinedSemantic >= 18) {
+        score = combinedSemantic;
       } else {
         continue;
       }
-    } else if (semanticBoost > 0) {
-      score += semanticBoost;
+    } else if (combinedSemantic > 0) {
+      score += combinedSemantic;
     }
     if (localMatch) {
       score += 45;

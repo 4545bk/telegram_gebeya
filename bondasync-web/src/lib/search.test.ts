@@ -22,6 +22,10 @@ import {
   buildConciergeFollowUps,
   detectConciergeIntent,
 } from "./concierge";
+import {
+  normalizeAndQuantizeEmbedding,
+  scoreVectorSimilarity,
+} from "./embeddings";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
 import {
@@ -641,5 +645,14 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(followUps.length).toBeGreaterThanOrEqual(2);
     expect(followUps.some((c) => /under\s+[\d,]+\s+ETB/i.test(c))).toBe(true);
     expect(Array.isArray(getConfiguredAiProviders())).toBe(true);
+  });
+
+  it("normalizes compact 256-dim BGE-M3 embeddings and scores high-confidence vector matches (Phase 3)", () => {
+    const vecA = normalizeAndQuantizeEmbedding([3, 4, 0, 0], 4);
+    expect(vecA).toEqual([0.6, 0.8, 0, 0]);
+    const sameBoost = scoreVectorSimilarity(vecA, [0.6, 0.8, 0, 0]);
+    expect(sameBoost).toBeGreaterThanOrEqual(40);
+    const orthogonalBoost = scoreVectorSimilarity(vecA, [0, 0, 1, 0]);
+    expect(orthogonalBoost).toBe(0);
   });
 });

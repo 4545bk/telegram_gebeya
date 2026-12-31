@@ -375,3 +375,64 @@ export async function extractTextBatchWithGemini(
 
   return results;
 }
+
+export const CLOUDFLARE_EMBEDDING_MODEL = "@cf/baai/bge-m3";
+export const CLOUDFLARE_EMBEDDING_DIMS = 256;
+
+export function quantizeEmbedding(
+  raw: number[],
+  dims = CLOUDFLARE_EMBEDDING_DIMS
+): number[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const slice = raw.slice(0, dims);
+  let magSq = 0;
+  for (let i = 0; i < slice.length; i++) {
+    const v = Number(slice[i]) || 0;
+    magSq += v * v;
+  }
+  const mag = Math.sqrt(magSq);
+  if (mag === 0) return [];
+  return slice.map((v) => Math.round(((Number(v) || 0) / mag) * 1000) / 1000);
+}
+
+/**
+ * Generates compact 256-dim multilingual (Amharic + English) BGE-M3 embeddings in batches
+ * via Cloudflare Workers AI (10,000 free neurons/day inside the user's Cloudflare account).
+ */
+export async function generateCloudflareEmbeddingsBatch(
+  texts: string[]
+): Promise<Array<number[] | null>> {
+  const accountId =
+    process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || process.env.R2_ACCOUNT_ID?.trim();
+  const token = process.env.CLOUDFLARE_AI_TOKEN?.trim();
+  if (!accountId || !token || texts.length === 0) {
+    return texts.map(() => null);
+  }
+
+  const sanitized = texts.map((t) => t.replace(/\s+/g, " ").trim().slice(0, 360) || "listing");
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${CLOUDFLARE_EMBEDDING_MODEL}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text: sanitized }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Cloudflare Workers AI HTTP ${res.status}`);
+  }
+
+  const payload = (await res.json()) as {
+    result?: { data?: number[][] };
+  };
+  const vectors = payload.result?.data ?? [];
+  return sanitized.map((_, idx) => {
+    const vec = vectors[idx];
+    if (!Array.isArray(vec) || vec.length === 0) return null;
+    const compact = quantizeEmbedding(vec, CLOUDFLARE_EMBEDDING_DIMS);
+    return compact.length > 0 ? compact : null;
+  });
+}

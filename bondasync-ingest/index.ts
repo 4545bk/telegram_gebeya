@@ -5,8 +5,10 @@ import { GoogleGenAI } from "@google/genai";
 import * as cheerio from "cheerio";
 import sharp from "sharp";
 import {
+  CLOUDFLARE_EMBEDDING_MODEL,
   chunkItems,
   extractTextBatchWithGemini,
+  generateCloudflareEmbeddingsBatch,
   mergeWithIntegrityGuards,
   polishListingTitle,
   splitBatchEligiblePosts,
@@ -1572,6 +1574,75 @@ async function runSyncPass(
         { $set: { status: "processed", processedAt: new Date() } }
       )
       .catch(() => undefined);
+  }
+
+  // Phase 3: Lightweight multilingual BGE-M3 vector embedding backfill (up to 50 un-embedded products/run)
+  if (mongo && process.env.CLOUDFLARE_AI_TOKEN?.trim()) {
+    try {
+      const pendingVecDocs = await mongo.products
+        .find(
+          {
+            isProduct: { $ne: false },
+            archived: { $ne: true },
+            embedding: { $exists: false },
+          },
+          {
+            projection: {
+              _id: 1,
+              title: 1,
+              category: 1,
+              brand: 1,
+              location: 1,
+              rawCaption: 1,
+            },
+          }
+        )
+        .sort({ postedAt: -1 })
+        .limit(50)
+        .toArray();
+
+      let embeddedCount = 0;
+      for (const batch of chunkItems(pendingVecDocs, 25)) {
+        const texts = batch.map((doc) =>
+          [
+            doc.title ?? "",
+            doc.brand ?? "",
+            doc.category ?? "",
+            doc.location ?? "",
+            (doc.rawCaption ?? "").slice(0, 220),
+          ]
+            .filter(Boolean)
+            .join(" | ")
+        );
+        const vectors = await generateCloudflareEmbeddingsBatch(texts);
+        for (let i = 0; i < batch.length; i++) {
+          const vec = vectors[i];
+          const doc = batch[i];
+          if (!vec || !doc?._id) continue;
+          await mongo.products.updateOne(
+            { _id: doc._id },
+            {
+              $set: {
+                embedding: vec,
+                embeddingModel: CLOUDFLARE_EMBEDDING_MODEL,
+                updatedAt: new Date(),
+              },
+            }
+          );
+          embeddedCount += 1;
+        }
+      }
+      if (embeddedCount > 0) {
+        console.log(
+          `[embeddings] Indexed ${embeddedCount} multilingual BGE-M3 vectors (${CLOUDFLARE_EMBEDDING_MODEL})`
+        );
+      }
+    } catch (vecErr) {
+      console.warn(
+        `[embeddings] Vector backfill skipped gracefully:`,
+        vecErr instanceof Error ? vecErr.message : String(vecErr)
+      );
+    }
   }
 
   const snapshot = Array.from(localCache.values())
