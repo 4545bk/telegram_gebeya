@@ -8,8 +8,10 @@ import { formatRecencyLabel } from "@/components/categories";
 import { FollowButton } from "@/components/FollowButton";
 import { ShopHeaderActions } from "@/components/ShopClaimModal";
 import { ShopMobileActionBar } from "@/components/ShopMobileActionBar";
+import { ShopOwnerClaimStrip } from "@/components/ShopOwnerClaimStrip";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { getShopInsights } from "@/lib/analytics";
 import { loadCatalog } from "@/lib/listings";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
@@ -101,21 +103,28 @@ export default async function ShopStorefrontPage({
       ? "relevance"
       : "newest";
 
-  const initialSearch = await searchCatalog({
-    q: q || undefined,
-    category,
-    shop: normalizedShop,
-    size,
-    location,
-    minPrice: minPrice ?? undefined,
-    maxPrice: maxPrice ?? undefined,
-    availableOnly,
-    sort,
-    page,
-    limit: 24,
-  });
+  const [initialSearch, shopInsights] = await Promise.all([
+    searchCatalog({
+      q: q || undefined,
+      category,
+      shop: normalizedShop,
+      size,
+      location,
+      minPrice: minPrice ?? undefined,
+      maxPrice: maxPrice ?? undefined,
+      availableOnly,
+      sort,
+      page,
+      limit: 24,
+    }),
+    getShopInsights(normalizedShop, 7).catch(() => null),
+  ]);
 
   const summary = initialSearch.shops[0];
+  const views7d =
+    (shopInsights?.last7Days.shopViews ?? 0) +
+    (shopInsights?.last7Days.productViews ?? 0);
+  const clicks7d = shopInsights?.last7Days.telegramClicks ?? 0;
 
   if (initialSearch.facets.totalCatalogCount === 0 || !summary) {
     notFound();
@@ -291,6 +300,13 @@ export default async function ShopStorefrontPage({
             </div>
           </div>
         </div>
+        {!summary.claimed && (
+          <ShopOwnerClaimStrip
+            channel={summary.channel}
+            views7d={views7d}
+            clicks7d={clicks7d}
+          />
+        )}
       </section>
 
       <main

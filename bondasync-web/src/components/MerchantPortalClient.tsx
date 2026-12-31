@@ -27,6 +27,7 @@ import {
   Zap,
 } from "lucide-react";
 import { CATEGORY_META, formatETB } from "./categories";
+import { MerchantBioShareKit } from "./MerchantBioShareKit";
 import {
   MerchantAnalyticsTab,
   MerchantBoostTab,
@@ -599,6 +600,9 @@ export function MerchantPortalClient({
           </p>
         </div>
       </div>
+
+      {/* 1-Tap Storefront Bio & Telegram Channel Share Kit */}
+      <MerchantBioShareKit channel={channel} />
 
       {/* Navigation Tabs */}
       <div
