@@ -145,6 +145,8 @@ export function AdminDashboardClient({
 
   const [mutatingShop, setMutatingShop] = useState<string | null>(null);
   const [moderatingKey, setModeratingKey] = useState<string | null>(null);
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [webhookFeedback, setWebhookFeedback] = useState<string | null>(null);
   const [shopFilter, setShopFilter] = useState("");
   const [magicLinkInfo, setMagicLinkInfo] = useState<{
     channel: string;
@@ -490,14 +492,50 @@ export function AdminDashboardClient({
               </span>
             )}
           </div>
-          <a
-            href="/api/health/deep"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold text-accent hover:underline"
-          >
-            Inspect JSON →
-          </a>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={webhookBusy}
+              onClick={async () => {
+                setWebhookBusy(true);
+                setWebhookFeedback(null);
+                try {
+                  const res = await fetch("/api/admin/bot-webhook", { method: "POST" });
+                  const data = (await res.json()) as {
+                    ok?: boolean;
+                    webhookUrl?: string;
+                    error?: string;
+                  };
+                  setWebhookFeedback(
+                    res.ok && data.ok
+                      ? `Bot webhook active → ${data.webhookUrl}`
+                      : data.error ?? "Failed to activate bot webhook."
+                  );
+                } catch {
+                  setWebhookFeedback("Network error activating bot webhook.");
+                } finally {
+                  setWebhookBusy(false);
+                }
+              }}
+              className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+            >
+              <Zap className="h-3 w-3" aria-hidden="true" />
+              {webhookBusy ? "Activating Bot…" : "Activate @HuluTeraBot Webhook"}
+            </button>
+            <a
+              href="/api/health/deep"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-accent hover:underline"
+            >
+              Inspect JSON →
+            </a>
+          </div>
+          {webhookFeedback && (
+            <p role="status" className="w-full text-[11px] font-semibold text-accent">
+              {webhookFeedback}
+            </p>
+          )}
         </div>
       )}
 
