@@ -63,20 +63,20 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
     <header className="sticky top-0 z-30 shadow-xs">
       {/* Tier 1: Full-Width Alibaba-Proportion Midnight Slate Sticky Brand Bar */}
       <div className="bg-brand pt-[var(--safe-top)] text-accent-ink">
-        <div className="mx-auto flex h-14 w-full items-center justify-between gap-2 px-4 sm:h-[58px] sm:gap-3 sm:px-6 lg:px-10">
+        <div className="mx-auto flex h-15 w-full items-center justify-between gap-2 px-4 py-2 sm:h-[68px] sm:gap-3 sm:px-7 lg:px-12 xl:px-14">
           <Link
             href="/"
-            className="group flex min-h-11 min-w-0 items-center gap-2 rounded-xl pr-1 sm:gap-2.5 sm:pr-2"
+            className="group flex min-h-11 min-w-0 items-center gap-2.5 rounded-xl py-1 pr-2 sm:gap-3"
             translate="no"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo-white.png"
               alt=""
-              width={40}
-              height={40}
+              width={38}
+              height={38}
               aria-hidden="true"
-              className="h-9 w-9 shrink-0 object-contain transition-transform duration-200 ease-out group-hover:scale-105 sm:h-10 sm:w-10"
+              className="h-8 w-8 shrink-0 object-contain transition-transform duration-200 ease-out group-hover:scale-105 sm:h-9 sm:w-9"
             />
             <span className="flex min-w-0 flex-col leading-none">
               <span className="truncate font-display text-lg font-bold tracking-tight text-accent-ink sm:text-[21px]">
@@ -292,7 +292,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
       {/* Tier 2: Full-Width Crisp White Sub-Navigation Bar (Alibaba proportion) */}
       {!compact && (
         <div className="border-b border-line bg-surface/95 backdrop-blur-md">
-          <div className="no-scrollbar mx-auto flex h-10 w-full items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-6 lg:px-10">
+          <div className="no-scrollbar mx-auto flex h-10 w-full items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-7 lg:px-12 xl:px-14">
             <nav
               aria-label="Primary marketplace navigation"
               className="flex shrink-0 items-center gap-5"
