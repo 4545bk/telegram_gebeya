@@ -138,11 +138,15 @@ jobs:
             }'
 
       - name: Auto-post daily Ethiopian deals to Telegram channel (11 AM Addis)
-        if: github.event.schedule == '0 8 * * *' && secrets.TELEGRAM_WEBHOOK_SECRET != ''
+        if: github.event.schedule == '0 8 * * *'
         continue-on-error: true
         env:
           CRON_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "TELEGRAM_WEBHOOK_SECRET not set in GitHub secrets; skipping daily deals broadcast."
+            exit 0
+          fi
           curl -sS -X POST "https://www.hulutera.com/api/cron/daily-deals" \
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "Content-Type: application/json"
