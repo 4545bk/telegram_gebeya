@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
+import { CATEGORY_META } from "@/components/categories";
 import { ETHIOPIAN_CITIES } from "@/lib/cities";
-import { loadCatalog } from "@/lib/listings";
+import { loadCatalog, type Category } from "@/lib/listings";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily" as const,
       priority: 0.85,
     })),
+    ...(Object.keys(CATEGORY_META) as Category[])
+      .filter((c) => c !== "other")
+      .map((cat) => ({
+        url: `${baseUrl}/c/${cat}`,
+        lastModified: now,
+        changeFrequency: "daily" as const,
+        priority: 0.85,
+      })),
     {
       url: `${baseUrl}/legal`,
       lastModified: now,

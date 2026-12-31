@@ -18,6 +18,7 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  Scale,
   Send,
   Share2,
   ShieldCheck,
@@ -37,6 +38,7 @@ import {
   formatPostDate,
   formatRecencyLabel,
 } from "./categories";
+import { useCompare } from "./CompareProvider";
 import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
 import { useLanguage } from "./LanguageProvider";
@@ -58,7 +60,9 @@ export function ProductDetailPageClient({
 }: ProductDetailPageClientProps) {
   const { locale, t } = useLanguage();
   const { isSaved, toggleSave } = useWatchlist();
+  const { isComparing, toggleCompare } = useCompare();
   const saved = isSaved(item.id);
+  const comparing = isComparing(item.id);
 
   const [photoIdx, setPhotoIdx] = useState(0);
   const [mobilePhotoIdx, setMobilePhotoIdx] = useState(0);
@@ -1044,6 +1048,20 @@ export function ProductDetailPageClient({
                     aria-hidden="true"
                   />
                   {saved ? t("savedItem") : t("saveItem")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={comparing}
+                  onClick={() => toggleCompare(item)}
+                  aria-label={comparing ? "Remove from comparison" : "Add to comparison"}
+                  className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                    comparing
+                      ? "border-accent bg-accent text-accent-ink"
+                      : "border-line bg-surface-2 text-ink hover:border-line-strong"
+                  }`}
+                >
+                  <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{comparing ? "Added" : "Compare"}</span>
                 </button>
                 <button
                   type="button"

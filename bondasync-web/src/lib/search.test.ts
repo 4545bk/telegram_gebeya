@@ -12,6 +12,11 @@ import {
   parseSubmittedHandle,
 } from "./channel-submit";
 import { detectEthiopianCity, inferItemCity, normalizeCityParam } from "./cities";
+import {
+  buildComparisonSpecRows,
+  findLowestPriceItemId,
+  toggleCompareList,
+} from "./compare";
 import { detectConciergeIntent } from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
@@ -582,5 +587,42 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
       maxPriceETB: null,
     });
     expect(decodeAlertStartPayload("random_payload")).toBeNull();
+  });
+
+  it("manages 3-item side-by-side comparison, highlights lowest ETB price, and aligns Telegram specs", () => {
+    const carA = makeItem({
+      id: "car-a",
+      channel: "abyssiniaauto",
+      title: "BYD e2 2025",
+      priceETB: 4_900_000,
+      location: "Addis Ababa",
+      rawCaption: "Make: BYD Year: 2025 Transmission: Automatic Range: 405KM",
+    });
+    const carB = makeItem({
+      id: "car-b",
+      channel: "rideaddis",
+      title: "Toyota Vitz 2019",
+      priceETB: 2_350_000,
+      location: "Hawassa",
+      rawCaption: "Make: Toyota Year: 2019 Transmission: Automatic Fuel: Petrol",
+    });
+    const carC = makeItem({ id: "car-c", priceETB: 3_100_000 });
+    const carD = makeItem({ id: "car-d", priceETB: 2_800_000 });
+
+    let list = toggleCompareList([], carA);
+    list = toggleCompareList(list, carB);
+    list = toggleCompareList(list, carC);
+    list = toggleCompareList(list, carD); // caps cleanly at 3 (drops oldest carA)
+    expect(list.map((i) => i.id)).toEqual(["car-b", "car-c", "car-d"]);
+    expect(findLowestPriceItemId(list)).toBe("car-b");
+
+    // Toggle removes existing item
+    expect(toggleCompareList(list, carC).map((i) => i.id)).toEqual(["car-b", "car-d"]);
+
+    const rows = buildComparisonSpecRows([carA, carB]);
+    const yearRow = rows.find((r) => r.label.toLowerCase() === "year");
+    expect(yearRow?.values).toEqual(["2025", "2019"]);
+    const shopRow = rows.find((r) => r.label === "Shop");
+    expect(shopRow?.values).toEqual(["@abyssiniaauto", "@rideaddis"]);
   });
 });

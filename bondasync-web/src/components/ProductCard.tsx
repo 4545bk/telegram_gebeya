@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, Bookmark, ZoomIn } from "lucide-react";
+import { ArrowUpRight, Bookmark, Scale, ZoomIn } from "lucide-react";
 import type { CatalogItem } from "@/lib/listings";
 import { formatETB } from "./categories";
+import { useCompare } from "./CompareProvider";
 import { useLanguage } from "./LanguageProvider";
 import { SECTOR_META } from "./sectors";
 import { useWatchlist } from "./WatchlistProvider";
@@ -26,6 +27,7 @@ export function ProductCard({
   const [secondFailed, setSecondFailed] = useState(false);
   const { locale, t } = useLanguage();
   const { isSaved, toggleSave } = useWatchlist();
+  const { isComparing, toggleCompare } = useCompare();
 
   const cover = item.images[0];
   const hoverPhoto = item.images.length > 1 ? item.images[1] : null;
@@ -34,6 +36,7 @@ export function ProductCard({
   const sectorMeta = SECTOR_META[postType];
   const detailHref = `/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
   const saved = isSaved(item.id);
+  const comparing = isComparing(item.id);
   const priceDisplay =
     item.priceETB !== null
       ? formatETB(item.priceETB)
@@ -122,21 +125,44 @@ export function ProductCard({
           />
         </button>
 
-        {/* Desktop-only Quick Zoom trigger (hidden on phones per spec) */}
-        {cover && !imgFailed && onQuickZoom && (
+        {/* Desktop-only Quick Zoom & Compare triggers (hidden on phones per spec) */}
+        <div className="absolute bottom-2 left-2 z-10 hidden items-center gap-1.5 sm:flex">
+          {cover && !imgFailed && onQuickZoom && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickZoom(item);
+              }}
+              aria-label={`Quick zoom photos of ${item.title}`}
+              className="hidden min-h-9 items-center gap-1 rounded-full bg-ink/80 px-2.5 text-[11px] font-semibold text-surface opacity-0 backdrop-blur-sm transition-opacity sm:[@media(hover:hover)]:inline-flex sm:[@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Zoom</span>
+            </button>
+          )}
           <button
             type="button"
+            aria-pressed={comparing}
             onClick={(e) => {
               e.stopPropagation();
-              onQuickZoom(item);
+              toggleCompare(item);
             }}
-            aria-label={`Quick zoom photos of ${item.title}`}
-            className="absolute bottom-2 left-2 z-10 hidden min-h-9 items-center gap-1 rounded-full bg-ink/80 px-2.5 text-[11px] font-semibold text-surface opacity-0 backdrop-blur-sm transition-opacity sm:[@media(hover:hover)]:inline-flex sm:[@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
+            aria-label={
+              comparing
+                ? `Remove ${item.title} from comparison`
+                : `Compare ${item.title}`
+            }
+            className={`min-h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold backdrop-blur-sm transition-opacity focus-visible:opacity-100 ${
+              comparing
+                ? "inline-flex bg-accent text-accent-ink opacity-100"
+                : "hidden bg-surface/90 text-ink opacity-0 border border-line sm:[@media(hover:hover)]:inline-flex sm:[@media(hover:hover)]:group-hover:opacity-100"
+            }`}
           >
-            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Zoom</span>
+            <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{comparing ? "Added" : "Compare"}</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Text stack: whole card is clickable via after:absolute after:inset-0 */}

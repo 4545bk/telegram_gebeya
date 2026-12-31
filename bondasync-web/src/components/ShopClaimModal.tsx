@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, ShieldCheck, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader2, Send, ShieldCheck, X } from "lucide-react";
 import { haptic, openExternal } from "@/lib/telegram";
 import { trackEvent } from "@/lib/track-client";
 import { Dialog } from "./Dialog";
@@ -121,6 +121,24 @@ export function ShopHeaderActions({ channel }: ShopHeaderActionsProps) {
               Copy bio link
             </>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const url =
+              typeof window !== "undefined"
+                ? window.location.href
+                : `https://hulutera.com/s/${encodeURIComponent(channel)}`;
+            const text = `Shop @${channel} live on HuluTera — filter by ETB price, size & availability:`;
+            openExternal(
+              `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`
+            );
+          }}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-2"
+        >
+          <Send className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          Share store
         </button>
 
         <button
