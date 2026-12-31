@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Check,
   ExternalLink,
@@ -74,10 +75,21 @@ interface PendingBoostRow {
   createdAt: string | null;
 }
 
+interface FlaggedListingRow {
+  channel: string;
+  messageId: number;
+  title: string;
+  priceETB: number | null;
+  scamReports: number;
+  underReview: boolean;
+  lastScamReportAt: string | null;
+}
+
 interface AdminOverview {
   shops: AdminShopRow[];
   pendingClaims: AdminShopRow[];
   pendingBoosts?: PendingBoostRow[];
+  flaggedListings?: FlaggedListingRow[];
   recentSyncJobs: SyncJobRow[];
   discoveredChannels?: DiscoveredChannelRow[];
   analytics7d: {
@@ -132,6 +144,7 @@ export function AdminDashboardClient({
   const [addFeedback, setAddFeedback] = useState<string | null>(null);
 
   const [mutatingShop, setMutatingShop] = useState<string | null>(null);
+  const [moderatingKey, setModeratingKey] = useState<string | null>(null);
   const [shopFilter, setShopFilter] = useState("");
   const [magicLinkInfo, setMagicLinkInfo] = useState<{
     channel: string;
@@ -707,6 +720,100 @@ export function AdminDashboardClient({
           )}
         </section>
       </div>
+
+      {/* Buyer Safety & Scam Moderation Queue */}
+      {overview && (overview.flaggedListings?.length ?? 0) > 0 && (
+        <section className="mt-6 rounded-3xl border border-danger/30 bg-surface p-5">
+          <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-danger">
+            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            Reported / Flagged Listings ({overview.flaggedListings?.length ?? 0})
+          </h2>
+          <p className="mt-1 text-xs text-ink-2">
+            Listings flagged by buyers via the safety report form. Archive to remove from
+            public search or dismiss false flags.
+          </p>
+          <ul className="mt-4 divide-y divide-line">
+            {(overview.flaggedListings ?? []).map((flag) => {
+              const key = `${flag.channel}:${flag.messageId}`;
+              const busy = moderatingKey === key;
+              return (
+                <li
+                  key={key}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/p/${encodeURIComponent(flag.channel)}/${flag.messageId}`}
+                      className="text-sm font-semibold text-ink hover:text-accent hover:underline"
+                    >
+                      {flag.title}
+                    </Link>
+                    <p className="text-xs text-ink-2 tabular-nums">
+                      @{flag.channel} · #{flag.messageId}
+                      {flag.priceETB !== null
+                        ? ` · ${flag.priceETB.toLocaleString("en-US")} ETB`
+                        : ""}{" "}
+                      · <strong className="text-danger">{flag.scamReports} report(s)</strong>
+                      {flag.underReview ? " · Auto-flagged" : ""}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setModeratingKey(key);
+                        try {
+                          await fetch("/api/admin/reports", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              channel: flag.channel,
+                              messageId: flag.messageId,
+                              action: "archive",
+                            }),
+                          });
+                          await fetchOverview();
+                        } finally {
+                          setModeratingKey(null);
+                        }
+                      }}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-danger px-3 text-xs font-semibold text-surface hover:opacity-90 disabled:opacity-60"
+                    >
+                      Archive &amp; Hide
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setModeratingKey(key);
+                        try {
+                          await fetch("/api/admin/reports", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              channel: flag.channel,
+                              messageId: flag.messageId,
+                              action: "dismiss",
+                            }),
+                          });
+                          await fetchOverview();
+                        } finally {
+                          setModeratingKey(null);
+                        }
+                      }}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink hover:border-line-strong disabled:opacity-60"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* Channels Health & Controls Table */}
       <section className="mt-6 rounded-3xl border border-line bg-surface p-5">

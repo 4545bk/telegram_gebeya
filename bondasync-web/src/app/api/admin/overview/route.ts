@@ -19,7 +19,15 @@ export async function GET() {
       );
     }
 
-    const [shopDocs, productCounts, syncJobs, discoveredDocs, boostDocs, analytics7d] = await Promise.all([
+    const [
+      shopDocs,
+      productCounts,
+      syncJobs,
+      discoveredDocs,
+      boostDocs,
+      flaggedDocs,
+      analytics7d,
+    ] = await Promise.all([
       db
         .collection<{
           telegramHandle: string;
@@ -91,6 +99,23 @@ export async function GET() {
         }>("boost_requests")
         .find({ status: "pending" })
         .sort({ createdAt: -1 })
+        .limit(20)
+        .toArray(),
+      db
+        .collection<{
+          channel: string;
+          messageId: number;
+          title?: string | null;
+          priceETB?: number | null;
+          scamReports?: number;
+          underReview?: boolean;
+          lastScamReportAt?: Date | string | null;
+        }>("products")
+        .find({
+          archived: { $ne: true },
+          $or: [{ scamReports: { $gte: 1 } }, { underReview: true }],
+        })
+        .sort({ scamReports: -1, lastScamReportAt: -1 })
         .limit(20)
         .toArray(),
       getGlobalAnalyticsSummary(7),
@@ -170,10 +195,23 @@ export async function GET() {
       createdAt: b.createdAt ? new Date(b.createdAt).toISOString() : null,
     }));
 
+    const flaggedListings = flaggedDocs.map((f) => ({
+      channel: f.channel,
+      messageId: f.messageId,
+      title: f.title ?? `Listing #${f.messageId}`,
+      priceETB: typeof f.priceETB === "number" ? f.priceETB : null,
+      scamReports: f.scamReports ?? 1,
+      underReview: f.underReview === true,
+      lastScamReportAt: f.lastScamReportAt
+        ? new Date(f.lastScamReportAt).toISOString()
+        : null,
+    }));
+
     return NextResponse.json({
       shops,
       pendingClaims,
       pendingBoosts,
+      flaggedListings,
       recentSyncJobs,
       discoveredChannels,
       analytics7d,
