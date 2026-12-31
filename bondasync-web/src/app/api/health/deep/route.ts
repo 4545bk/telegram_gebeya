@@ -124,7 +124,7 @@ export async function GET(request: Request) {
     const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
     if (authorized && adminChatId) {
       const msg = [
-        `⚠️ Telegram Gebeya Deep Health Alert: ${status.toUpperCase()}`,
+        `⚠️ HuluTera Deep Health Alert: ${status.toUpperCase()}`,
         `MongoDB: ${mongoConnected ? `OK (${mongoLatencyMs}ms)` : `DOWN (${mongoError})`}`,
         `Worker lag: ${workerLagMinutes !== null ? `${workerLagMinutes} min` : "unknown"}`,
         `Failing channels: ${failingChannels} | Queued replays: ${queuedReplays}`,

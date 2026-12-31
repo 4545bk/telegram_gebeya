@@ -19,7 +19,7 @@ export interface TelegramBotMessage {
 
 const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  "https://telegram-gebeya.vercel.app"
+  "https://hulutera.com"
 ).replace(/\/+$/, "");
 
 function getBotToken(): string | null {
@@ -128,7 +128,7 @@ export async function handleInlineQuery(
       reply_markup: {
         inline_keyboard: [
           [
-            { text: "View on Telegram Gebeya", url: productUrl },
+            { text: "View on HuluTera", url: productUrl },
             { text: "Open Seller Post", url: item.postUrl },
           ],
         ],
@@ -156,7 +156,7 @@ export async function handleBotMessage(
   // /start or /help
   if (/^\/(?:start|help)\b/i.test(text)) {
     const reply = [
-      "🇪🇹 Welcome to Telegram Gebeya!",
+      "🇪🇹 Welcome to HuluTera (ሁሉ ተራ)!",
       "የኢትዮጵያ ቴሌግራም ሱቆች በአንድ ፍለጋ።",
       "",
       "Commands:",
@@ -173,7 +173,7 @@ export async function handleBotMessage(
       chat_id: chatId,
       text: reply,
       reply_markup: {
-        inline_keyboard: [[{ text: "Open Telegram Gebeya", url: SITE_URL }]],
+        inline_keyboard: [[{ text: "Open HuluTera", url: SITE_URL }]],
       },
     });
     return { ok: true, command: "start" };
@@ -274,7 +274,7 @@ export async function handleBotMessage(
       : "";
     await callTelegramApi("sendMessage", {
       chat_id: chatId,
-      text: `✅ Alert saved! We will notify you on Telegram when a new "${parsed.keyword}"${budgetText} drops on Telegram Gebeya.`,
+      text: `✅ Alert saved! We will notify you on Telegram when a new "${parsed.keyword}"${budgetText} drops on HuluTera.`,
     });
     return { ok: true, command: "alert_created" };
   }

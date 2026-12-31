@@ -5,7 +5,7 @@ const CSP_DIRECTIVES = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://telegram.org",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.r2.dev https://*.telesco.pe https://*.telegram-cdn.org https://*.cdn-telegram.org https://t.me",
+  "img-src 'self' data: blob: https://cdn.hulutera.com https://*.hulutera.com https://*.r2.dev https://*.telesco.pe https://*.telegram-cdn.org https://*.cdn-telegram.org https://t.me",
   "font-src 'self' data: https://fonts.gstatic.com",
   "connect-src 'self' https://telegram.org",
   "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org",

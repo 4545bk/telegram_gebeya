@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 export const metadata = {
-  title: "Privacy & Storefront Removal Policy — Telegram Gebeya",
+  title: "Privacy & Storefront Removal Policy — HuluTera",
 };
 
 export default function LegalPage() {
@@ -14,7 +14,7 @@ export default function LegalPage() {
           className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to Telegram Gebeya
+          Back to HuluTera
         </Link>
 
         <article className="mt-4 rounded-2xl border border-line bg-surface p-6 sm:p-8">
@@ -33,7 +33,7 @@ export default function LegalPage() {
                 1. Public business channels only
               </h2>
               <p className="mt-1">
-                Telegram Gebeya indexes publicly accessible Ethiopian business
+                HuluTera indexes publicly accessible Ethiopian business
                 channels across all categories (electronics, phones, fashion,
                 shoes, furniture, cosmetics, cars, and more) to help local shoppers
                 filter items by price, category, and availability. We never access
@@ -61,8 +61,8 @@ export default function LegalPage() {
                 <strong className="font-semibold text-ink">
                   Claim / remove store
                 </strong>{" "}
-                button. Shop owners can immediately remove their store from Telegram
-                Gebeya or claim it for free to connect the official Telegram Bot
+                button. Shop owners can immediately remove their store from HuluTera
+                or claim it for free to connect the official Telegram Bot
                 API for real-time updates and one-tap sold controls.
               </p>
             </section>
@@ -72,7 +72,7 @@ export default function LegalPage() {
                 4. Direct merchant transactions
               </h2>
               <p className="mt-1">
-                Telegram Gebeya links shoppers directly back to the merchant&apos;s
+                HuluTera links shoppers directly back to the merchant&apos;s
                 original Telegram post. Always confirm item availability and
                 delivery details directly with the seller before sending payment.
               </p>

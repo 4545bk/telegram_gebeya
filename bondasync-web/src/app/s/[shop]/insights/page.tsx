@@ -18,8 +18,8 @@ export async function generateMetadata({
   const { shop } = await params;
   const normalized = decodeURIComponent(shop).toLowerCase();
   return {
-    title: `@${normalized} Insights — Telegram Gebeya`,
-    description: `Merchant storefront performance report for @${normalized} on Telegram Gebeya.`,
+    title: `@${normalized} Insights — HuluTera`,
+    description: `Merchant storefront performance report for @${normalized} on HuluTera.`,
     robots: { index: false, follow: false },
   };
 }
@@ -48,7 +48,7 @@ export default async function ShopInsightsPage({
         insights={insights}
         items={catalog.items}
       />
-      <SiteFooter note="Merchant analytics report powered by Telegram Gebeya." />
+      <SiteFooter note="Merchant analytics report powered by HuluTera." />
     </div>
   );
 }

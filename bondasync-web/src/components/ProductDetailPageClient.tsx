@@ -138,7 +138,7 @@ export function ProductDetailPageClient({
 
   const getCanonicalUrl = () => {
     if (typeof window === "undefined") {
-      return `https://telegram-gebeya.vercel.app/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
+      return `https://hulutera.com/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
     }
     return `${window.location.origin}/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
   };
@@ -175,7 +175,7 @@ export function ProductDetailPageClient({
 
   const handleShareWhatsApp = () => {
     const url = getCanonicalUrl();
-    const text = `${item.title} — ${formatETB(item.priceETB)} on Telegram Gebeya: ${url}`;
+    const text = `${item.title} — ${formatETB(item.priceETB)} on HuluTera: ${url}`;
     openExternal(`https://wa.me/?text=${encodeURIComponent(text)}`);
   };
 

@@ -343,7 +343,7 @@ export function MerchantPortalClient({
       setPubMessage(
         data.crossPosted
           ? "Published live to your storefront and cross-posted to your Telegram channel!"
-          : "Published live to your storefront and Telegram Gebeya search!"
+          : "Published live to your storefront and HuluTera search!"
       );
       await fetchOverview();
     } finally {
@@ -363,7 +363,7 @@ export function MerchantPortalClient({
             Merchant OS · የነጋዴ ፖርታል
           </p>
           <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Manage your Telegram Gebeya storefront
+            Manage your HuluTera storefront
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-2">
             Edit prices in seconds (triggering automatic Price Drop badges), mark sold
@@ -424,7 +424,7 @@ export function MerchantPortalClient({
                 Option 2 — Claim your auto-synced storefront
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
-                Find your channel on Telegram Gebeya, click{" "}
+                Find your channel on HuluTera, click{" "}
                 <strong className="text-ink">Claim Store</strong>, and our Addis onboarding
                 team will send you a verified 1-tap Merchant OS login link.
               </p>
@@ -1025,7 +1025,7 @@ export function MerchantPortalClient({
           </h2>
           <p className="mt-1 text-xs text-ink-2">
             Appears immediately on{" "}
-            <strong className="text-ink">/s/{channel}</strong> and in Telegram Gebeya
+            <strong className="text-ink">/s/{channel}</strong> and in HuluTera
             search — no waiting for the next scrape cycle.
           </p>
 

@@ -43,12 +43,12 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
         >
           <span
             aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand font-display text-sm font-bold tracking-tight text-accent-ink"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand font-display text-xs font-bold tracking-tight text-accent-ink"
           >
-            TG
+            HT
           </span>
           <span className="truncate font-display text-lg font-bold tracking-tight text-brand sm:text-xl">
-            Telegram Gebeya
+            HuluTera
           </span>
         </Link>
 
@@ -173,7 +173,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
 
             <div className="hidden shrink-0 items-center gap-4 text-ink-2 lg:flex">
               <Link href="/merchant" className="transition-colors hover:text-ink">
-                {locale === "am" ? "በገበያ ይሽጡ" : "Sell on Telegram Gebeya"}
+                {locale === "am" ? "በሁሉ ተራ ይሽጡ" : "Sell on HuluTera"}
               </Link>
               <Link href="/legal" className="transition-colors hover:text-ink">
                 {locale === "am" ? "ህጋዊ" : "Help & Legal"}

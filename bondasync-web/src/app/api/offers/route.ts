@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  "https://telegram-gebeya.vercel.app"
+  "https://hulutera.com"
 ).replace(/\/+$/, "");
 
 export async function POST(request: Request) {

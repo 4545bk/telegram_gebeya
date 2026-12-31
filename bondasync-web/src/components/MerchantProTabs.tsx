@@ -607,7 +607,7 @@ export function MerchantBoostTab({
               Promote Your Storefront
             </h2>
             <p className="mt-1 text-xs text-ink-2">
-              Appear at the top of the Telegram Gebeya homepage storefront rail &amp;
+              Appear at the top of the HuluTera homepage storefront rail &amp;
               boost discovery across Addis Ababa.
             </p>
           </div>

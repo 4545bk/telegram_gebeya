@@ -18,7 +18,7 @@ export default function NotFound() {
           className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Telegram Gebeya
+          Back to HuluTera
         </Link>
       </div>
     </div>

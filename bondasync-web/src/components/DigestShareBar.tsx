@@ -20,9 +20,9 @@ export function DigestShareBar({
   const getUrl = () =>
     typeof window !== "undefined"
       ? `${window.location.origin}/trending`
-      : "https://telegram-gebeya.vercel.app/trending";
+      : "https://hulutera.com/trending";
 
-  const shareText = `🇪🇹 Today's Addis Digest on Telegram Gebeya — ${dealCount} below-market deals, ${trendingCount} trending picks & ${jobCount} live Ethiopian jobs:`;
+  const shareText = `🇪🇹 Today's Addis Digest on HuluTera — ${dealCount} below-market deals, ${trendingCount} trending picks & ${jobCount} live Ethiopian jobs:`;
 
   const handleCopy = async () => {
     try {

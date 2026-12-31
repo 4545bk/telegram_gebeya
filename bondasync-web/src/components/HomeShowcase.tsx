@@ -218,7 +218,7 @@ export function HomeShowcase({
             className="flex items-center overflow-hidden rounded-full border-2 border-brand bg-surface p-1.5 shadow-card transition-shadow focus-within:ring-4 focus-within:ring-brand/15"
           >
             <label htmlFor="hero-global-search" className="sr-only">
-              Search Telegram Gebeya
+              Search HuluTera
             </label>
             <input
               id="hero-global-search"

@@ -42,7 +42,7 @@ export async function generateMetadata({
 
   if (!summary) {
     return {
-      title: `@${normalizedShop} — Telegram Gebeya Storefront`,
+      title: `@${normalizedShop} — HuluTera Storefront`,
     };
   }
 
@@ -50,8 +50,8 @@ export async function generateMetadata({
     summary.minPriceETB !== null && summary.maxPriceETB !== null
       ? ` · ${summary.minPriceETB.toLocaleString("en-US")}–${summary.maxPriceETB.toLocaleString("en-US")} ETB`
       : "";
-  const title = `@${summary.channel} — Shop on Telegram Gebeya`;
-  const description = `Browse ${summary.availableCount} available items from @${summary.channel}${priceRange}. Filter by price, category, and size on Telegram Gebeya.`;
+  const title = `@${summary.channel} — Shop on HuluTera`;
+  const description = `Browse ${summary.availableCount} available items from @${summary.channel}${priceRange}. Filter by price, category, and size on HuluTera.`;
 
   return {
     title,
@@ -157,7 +157,7 @@ export default async function ShopStorefrontPage({
             className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Telegram Gebeya
+            Back to HuluTera
           </Link>
 
           <div className="mt-2 flex flex-col justify-between gap-5 md:flex-row md:items-center">
@@ -305,7 +305,7 @@ export default async function ShopStorefrontPage({
         />
       </main>
 
-      <SiteFooter note="Storefront powered by Telegram Gebeya. Direct checkout happens with the merchant on Telegram." />
+      <SiteFooter note="Storefront powered by HuluTera. Direct checkout happens with the merchant on Telegram." />
 
       <ShopMobileActionBar channel={summary.channel} />
     </div>

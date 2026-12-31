@@ -321,7 +321,7 @@ export function AdminDashboardClient({
             Add <code className="rounded bg-surface-2 px-1.5 py-0.5 font-semibold text-ink">ADMIN_PASSWORD</code>{" "}
             (minimum 6 characters) to{" "}
             <code className="rounded bg-surface-2 px-1.5 py-0.5 font-semibold text-ink">.env.local</code>{" "}
-            and your Vercel Environment Variables, then restart/redeploy to unlock the Telegram Gebeya Ops Dashboard.
+            and your Vercel Environment Variables, then restart/redeploy to unlock the HuluTera Ops Dashboard.
           </p>
         </div>
       </main>
@@ -339,7 +339,7 @@ export function AdminDashboardClient({
             <Lock className="h-5 w-5" aria-hidden="true" />
           </div>
           <h1 className="mt-4 font-display text-2xl font-semibold text-ink">
-            Telegram Gebeya Ops
+            HuluTera Ops
           </h1>
           <p className="mt-1 text-sm text-ink-2">
             Sign in to verify merchant claims, monitor sync health, and add channels.
@@ -400,7 +400,7 @@ export function AdminDashboardClient({
         <div>
           <p className="text-xs font-semibold text-accent">Operations</p>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Telegram Gebeya Admin
+            HuluTera Admin
           </h1>
         </div>
 

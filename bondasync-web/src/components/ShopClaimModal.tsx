@@ -183,7 +183,7 @@ export function ShopHeaderActions({ channel }: ShopHeaderActionsProps) {
                     We recorded your claim for{" "}
                     <span translate="no">@{channel}</span> ({contact.trim()}). We
                     will message you on Telegram with your 3-tap verification and
-                    optional official Telegram Gebeya Bot setup.
+                    optional official HuluTera Bot setup.
                   </p>
                 </>
               ) : (
@@ -191,7 +191,7 @@ export function ShopHeaderActions({ channel }: ShopHeaderActionsProps) {
                   <p className="font-semibold text-accent">Storefront removed</p>
                   <p className="mt-1 text-ink-2">
                     <span translate="no">@{channel}</span> has been deactivated and
-                    hidden from Telegram Gebeya. Redirecting…
+                    hidden from HuluTera. Redirecting…
                   </p>
                 </>
               )}

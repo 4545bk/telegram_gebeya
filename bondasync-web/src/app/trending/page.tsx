@@ -12,11 +12,11 @@ import { loadCatalog } from "@/lib/listings";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Addis Daily Digest — Trending Deals, Shops & Jobs | Telegram Gebeya",
+  title: "Addis Daily Digest — Trending Deals, Shops & Jobs | HuluTera",
   description:
-    "Today's top below-market deals, most-viewed Telegram listings, and latest Ethiopian jobs & scholarships — curated daily on Telegram Gebeya.",
+    "Today's top below-market deals, most-viewed Telegram listings, and latest Ethiopian jobs & scholarships — curated daily on HuluTera.",
   openGraph: {
-    title: "Addis Daily Digest — Telegram Gebeya",
+    title: "Addis Daily Digest — HuluTera",
     description:
       "Today's best deals, trending finds, and latest jobs across Ethiopian Telegram channels.",
     type: "website",
@@ -76,7 +76,7 @@ export default async function TrendingDigestPage() {
           className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to Telegram Gebeya
+          Back to HuluTera
         </Link>
 
         {/* Deals Blue Gradient Banner */}

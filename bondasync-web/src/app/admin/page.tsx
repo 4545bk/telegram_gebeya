@@ -6,7 +6,7 @@ import { isAdminAuthenticated, isAdminConfigured } from "@/lib/admin-auth";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Ops Admin — Telegram Gebeya",
+  title: "Ops Admin — HuluTera",
   robots: { index: false, follow: false },
 };
 

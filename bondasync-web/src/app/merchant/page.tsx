@@ -7,9 +7,9 @@ import { getAuthenticatedMerchantChannel } from "@/lib/merchant-auth";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Merchant OS — Telegram Gebeya",
+  title: "Merchant OS — HuluTera",
   description:
-    "Manage your Telegram Gebeya storefront, edit prices, mark sold items, pin hero listings, and publish directly to the web.",
+    "Manage your HuluTera storefront, edit prices, mark sold items, pin hero listings, and publish directly to the web.",
   robots: { index: false, follow: false },
 };
 

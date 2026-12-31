@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 function getBaseUrl(): string {
   const raw =
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    "https://telegram-gebeya.vercel.app";
+    "https://hulutera.com";
   return raw.replace(/\/+$/, "");
 }
 

@@ -342,6 +342,19 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     }
   }
 
+  const LEGACY_R2_DEV_PREFIX =
+    "https://pub-5b5339b09d80478aa83686b8a76f5426.r2.dev";
+  const r2CdnBase = (
+    process.env.NEXT_PUBLIC_R2_CDN_URL?.trim() || "https://cdn.hulutera.com"
+  ).replace(/\/+$/, "");
+  const normalizedImages = Array.isArray(raw.images)
+    ? raw.images.map((img) =>
+        typeof img === "string" && img.startsWith(LEGACY_R2_DEV_PREFIX)
+          ? `${r2CdnBase}${img.slice(LEGACY_R2_DEV_PREFIX.length)}`
+          : img
+      )
+    : [];
+
   return {
     id: `${channel}-${raw.messageId}`,
     channel,
@@ -350,7 +363,7 @@ function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     rawCaption: raw.rawCaption,
     postedAt: toIsoDate(raw.postedAt),
     viewsRaw: raw.viewsRaw,
-    images: Array.isArray(raw.images) ? raw.images : [],
+    images: normalizedImages,
     sourcePhotoCount: raw.sourcePhotoCount ?? raw.images?.length ?? 0,
     aiExtracted,
     postType: normalizePostType(raw.postType),

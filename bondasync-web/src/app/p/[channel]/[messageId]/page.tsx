@@ -20,16 +20,16 @@ export async function generateMetadata({
   const normalizedChannel = decodeURIComponent(channel).toLowerCase();
 
   if (!Number.isInteger(parsedId) || parsedId <= 0) {
-    return { title: "Listing Not Found — Telegram Gebeya" };
+    return { title: "Listing Not Found — HuluTera" };
   }
 
   const { item } = await loadProductWithSimilar(normalizedChannel, parsedId);
   if (!item) {
-    return { title: "Listing Not Found — Telegram Gebeya" };
+    return { title: "Listing Not Found — HuluTera" };
   }
 
   const priceText = formatETB(item.priceETB);
-  const title = `${item.title} (${priceText}) — @${item.channel} | Telegram Gebeya`;
+  const title = `${item.title} (${priceText}) — @${item.channel} | HuluTera`;
   const detailBits = [
     priceText,
     CATEGORY_META[item.category].label,
@@ -37,7 +37,7 @@ export async function generateMetadata({
     item.location ? item.location : null,
     item.status === "sold" ? "Sold" : "Available",
   ].filter(Boolean);
-  const description = `${detailBits.join(" · ")} from @${item.channel} on Telegram Gebeya.`;
+  const description = `${detailBits.join(" · ")} from @${item.channel} on HuluTera.`;
   const ogImage = item.images[0];
 
   return {
@@ -112,7 +112,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         shop={shop}
         similarItems={similarItems}
       />
-      <SiteFooter note="Direct checkout happens with the merchant on Telegram. Telegram Gebeya indexes public Ethiopian channels." />
+      <SiteFooter note="Direct checkout happens with the merchant on Telegram. HuluTera indexes public Ethiopian channels." />
     </div>
   );
 }

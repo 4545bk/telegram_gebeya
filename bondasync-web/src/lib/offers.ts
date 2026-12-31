@@ -98,7 +98,7 @@ export function buildOfferTelegramDeepLink(params: {
 }): string {
   const cleanChannel = params.channel.trim().replace(/^@+/, "").toLowerCase();
   const textParts = [
-    `Hi @${cleanChannel}, I'd like to offer ${params.offeredPriceETB.toLocaleString("en-US")} ETB for "${params.title}" (ref #${params.messageId}) on Telegram Gebeya.`,
+    `Hi @${cleanChannel}, I'd like to offer ${params.offeredPriceETB.toLocaleString("en-US")} ETB for "${params.title}" (ref #${params.messageId}) on HuluTera.`,
     params.note ? `Note: ${params.note}` : null,
   ].filter(Boolean);
 

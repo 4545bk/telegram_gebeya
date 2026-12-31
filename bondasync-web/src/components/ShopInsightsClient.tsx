@@ -43,10 +43,10 @@ export function ShopInsightsClient({
 
   const pitchText = [
     `Selam @${shop.channel}!`,
-    `Your free Telegram Gebeya web storefront is live with ${shop.availableCount} searchable items:`,
-    `https://telegram-gebeya.vercel.app/s/${shop.channel}`,
+    `Your free HuluTera web storefront is live with ${shop.availableCount} searchable items:`,
+    `https://hulutera.com/s/${shop.channel}`,
     "",
-    `Last 30 days on Telegram Gebeya:`,
+    `Last 30 days on HuluTera:`,
     `- Storefront & product views: ${insights.last30Days.shopViews + insights.last30Days.productViews}`,
     `- Direct buyer clicks to your Telegram: ${insights.last30Days.telegramClicks}`,
     "",
