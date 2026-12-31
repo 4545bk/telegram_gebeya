@@ -105,3 +105,32 @@ jobs:
               bun run index.ts --concurrency=3
               ;;
           esac
+
+      - name: Auto-ping IndexNow for freshly synced pages
+        continue-on-error: true
+        run: |
+          curl -sS -o /dev/null -w "IndexNow HTTP %{http_code}\n" -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d '{
+              "host": "www.hulutera.com",
+              "key": "hulutera8f4c2a9b6e1d7f3a5c8b2e4d",
+              "keyLocation": "https://www.hulutera.com/hulutera8f4c2a9b6e1d7f3a5c8b2e4d.txt",
+              "urlList": [
+                "https://www.hulutera.com/",
+                "https://www.hulutera.com/trending",
+                "https://www.hulutera.com/shops",
+                "https://www.hulutera.com/feed.xml",
+                "https://www.hulutera.com/city/addis-ababa",
+                "https://www.hulutera.com/city/hawassa",
+                "https://www.hulutera.com/city/adama",
+                "https://www.hulutera.com/city/bahir-dar",
+                "https://www.hulutera.com/city/dire-dawa",
+                "https://www.hulutera.com/c/phones",
+                "https://www.hulutera.com/c/electronics",
+                "https://www.hulutera.com/c/cars",
+                "https://www.hulutera.com/c/fashion",
+                "https://www.hulutera.com/c/shoes",
+                "https://www.hulutera.com/c/furniture",
+                "https://www.hulutera.com/c/cosmetics"
+              ]
+            }'

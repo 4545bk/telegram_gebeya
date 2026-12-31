@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <ShortName>HuluTera</ShortName>
+  <Description>Search phones, laptops, cars, fashion, furniture &amp; verified Telegram shops across Ethiopia (ሁሉ ተራ)</Description>
+  <Tags>ethiopia marketplace telegram shopping addis ababa hulutera</Tags>
+  <InputEncoding>UTF-8</InputEncoding>
+  <OutputEncoding>UTF-8</OutputEncoding>
+  <Image width="64" height="64" type="image/svg+xml">https://www.hulutera.com/icon.svg</Image>
+  <Url type="text/html" method="get" template="https://www.hulutera.com/?q={searchTerms}" />
+  <Url type="application/x-suggestions+json" method="get" template="https://www.hulutera.com/api/search/suggest?q={searchTerms}" />
+</OpenSearchDescription>

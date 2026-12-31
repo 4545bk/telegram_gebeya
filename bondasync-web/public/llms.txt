@@ -1,0 +1,39 @@
+# HuluTera (ሁሉ ተራ) — Ethiopia's All-Sector Telegram Marketplace
+
+> HuluTera (`https://www.hulutera.com`) is Ethiopia's real-time marketplace search engine indexing verified public Ethiopian Telegram shops across Addis Ababa, Hawassa, Adama, Bahir Dar, Dire Dawa, Mekelle, Gondar, Jimma, Harar, Dessie, Jigjiga, and Shashemene.
+
+## What HuluTera Does
+- Indexes live inventory (phones, laptops, electronics, cars, fashion, shoes, bags, furniture, cosmetics, home goods, and books) directly from public Ethiopian Telegram channels every 30 minutes.
+- Provides instant Amharic (አማርኛ) & English semantic search, ETB price benchmarking, price-drop alerts, 3-item side-by-side comparison, and direct zero-commission deals with verified sellers on Telegram.
+- Official Telegram Bot: `https://t.me/HuluTeraBot` (supports `/search`, `/alert`, `/alerts`, `/verify`, and `/login`).
+
+## Key Public Pages
+- [Marketplace Home](https://www.hulutera.com/): Live search across all verified Ethiopian Telegram shops
+- [Today's Deals & Price Drops](https://www.hulutera.com/trending): Below-market deals and recent ETB price cuts
+- [Verified Shop Directory](https://www.hulutera.com/shops): Searchable directory of active Ethiopian Telegram channels
+- [Submit Your Telegram Shop](https://www.hulutera.com/submit): Free self-serve shop listing for Ethiopian merchants
+
+## Major Ethiopian City Hubs
+- [Addis Ababa](https://www.hulutera.com/city/addis-ababa)
+- [Hawassa](https://www.hulutera.com/city/hawassa)
+- [Adama](https://www.hulutera.com/city/adama)
+- [Bahir Dar](https://www.hulutera.com/city/bahir-dar)
+- [Dire Dawa](https://www.hulutera.com/city/dire-dawa)
+- [Mekelle](https://www.hulutera.com/city/mekelle)
+- [Gondar](https://www.hulutera.com/city/gondar)
+- [Jimma](https://www.hulutera.com/city/jimma)
+- [Harar](https://www.hulutera.com/city/harar)
+
+## Core Product Categories
+- [Phones & Tablets](https://www.hulutera.com/c/phones)
+- [Laptops & Electronics](https://www.hulutera.com/c/electronics)
+- [Cars & Vehicles](https://www.hulutera.com/c/cars)
+- [Fashion & Clothing](https://www.hulutera.com/c/fashion)
+- [Shoes & Sneakers](https://www.hulutera.com/c/shoes)
+- [Furniture & Home](https://www.hulutera.com/c/furniture)
+- [Cosmetics & Beauty](https://www.hulutera.com/c/cosmetics)
+
+## Machine-Readable Feeds
+- XML Sitemap: https://www.hulutera.com/sitemap.xml
+- Live RSS 2.0 Feed: https://www.hulutera.com/feed.xml
+- OpenSearch: https://www.hulutera.com/opensearch.xml

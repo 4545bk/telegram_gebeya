@@ -56,8 +56,12 @@ export async function POST(request: Request) {
         ? rawMsgId
         : null;
 
-    const country = request.headers.get("x-vercel-ip-country");
-    const rawCity = request.headers.get("x-vercel-ip-city");
+    const cfCountry = (request.headers.get("cf-ipcountry") || "").trim().toUpperCase();
+    const country =
+      (cfCountry && cfCountry !== "XX" && cfCountry !== "T1" ? cfCountry : null) ||
+      request.headers.get("x-vercel-ip-country");
+    const rawCity =
+      request.headers.get("cf-ipcity") || request.headers.get("x-vercel-ip-city");
     let city: string | null = null;
     if (rawCity) {
       try {
