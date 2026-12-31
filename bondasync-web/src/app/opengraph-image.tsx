@@ -17,8 +17,8 @@ export default function OpenGraphImage() {
           justifyContent: "space-between",
           padding: "64px 72px",
           background:
-            "linear-gradient(135deg, #FFFFFF 0%, #FFF7F2 60%, #FFE8D6 100%)",
-          color: "#111827",
+            "linear-gradient(135deg, #FFFFFF 0%, #F4F7FB 60%, #E2E8F0 100%)",
+          color: "#0F172A",
           fontFamily: "system-ui, -apple-system, sans-serif",
         }}
       >
@@ -28,7 +28,7 @@ export default function OpenGraphImage() {
               width: "64px",
               height: "64px",
               borderRadius: "16px",
-              background: "#FF6600",
+              background: "linear-gradient(135deg, #1E293B 0%, #0B111A 100%)",
               color: "#FFFFFF",
               display: "flex",
               alignItems: "center",
@@ -45,7 +45,7 @@ export default function OpenGraphImage() {
               style={{
                 fontSize: "34px",
                 fontWeight: 800,
-                color: "#FF6600",
+                color: "#1C2430",
                 letterSpacing: "-0.8px",
               }}
             >
@@ -95,7 +95,7 @@ export default function OpenGraphImage() {
           <div style={{ display: "flex", gap: "14px", fontSize: "20px", fontWeight: 700 }}>
             <span
               style={{
-                background: "#FF6600",
+                background: "#1C2430",
                 color: "#FFFFFF",
                 padding: "10px 22px",
                 borderRadius: "999px",
@@ -104,7 +104,7 @@ export default function OpenGraphImage() {
               Addis · Hawassa · Adama · Harar · Bahir Dar
             </span>
           </div>
-          <span style={{ fontSize: "22px", fontWeight: 700, color: "#D64000" }}>
+          <span style={{ fontSize: "22px", fontWeight: 700, color: "#0284C7" }}>
             @HuluTeraBot
           </span>
         </div>

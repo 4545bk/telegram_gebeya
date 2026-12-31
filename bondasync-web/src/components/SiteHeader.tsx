@@ -68,12 +68,15 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
           className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl pr-1 sm:gap-2.5 sm:pr-2"
           translate="no"
         >
-          <span
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icon.svg"
+            alt=""
+            width={34}
+            height={34}
             aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand font-display text-xs font-bold tracking-tight text-accent-ink"
-          >
-            HT
-          </span>
+            className="h-8 w-8 shrink-0 rounded-lg sm:h-9 sm:w-9"
+          />
           <span className="truncate font-display text-lg font-bold tracking-tight text-brand sm:text-xl">
             HuluTera
           </span>

@@ -26,8 +26,8 @@ export default async function ShopOpenGraphImage({ params }: ShopOgProps) {
           justifyContent: "space-between",
           padding: "64px 72px",
           background:
-            "linear-gradient(135deg, #FFFFFF 0%, #FFF7F2 65%, #FFE4D1 100%)",
-          color: "#111827",
+            "linear-gradient(135deg, #FFFFFF 0%, #F4F7FB 65%, #E2E8F0 100%)",
+          color: "#0F172A",
           fontFamily: "system-ui, -apple-system, sans-serif",
         }}
       >
@@ -37,7 +37,7 @@ export default async function ShopOpenGraphImage({ params }: ShopOgProps) {
               width: "56px",
               height: "56px",
               borderRadius: "14px",
-              background: "#FF6600",
+              background: "linear-gradient(135deg, #1E293B 0%, #0B111A 100%)",
               color: "#FFFFFF",
               display: "flex",
               alignItems: "center",
@@ -48,7 +48,7 @@ export default async function ShopOpenGraphImage({ params }: ShopOgProps) {
           >
             HT
           </div>
-          <span style={{ fontSize: "28px", fontWeight: 800, color: "#FF6600" }}>
+          <span style={{ fontSize: "28px", fontWeight: 800, color: "#1C2430" }}>
             HuluTera Storefront
           </span>
         </div>
@@ -86,7 +86,7 @@ export default async function ShopOpenGraphImage({ params }: ShopOgProps) {
           </span>
           <span
             style={{
-              background: "#FF6600",
+              background: "#1C2430",
               color: "#FFFFFF",
               padding: "10px 24px",
               borderRadius: "999px",

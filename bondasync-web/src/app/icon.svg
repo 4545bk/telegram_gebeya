@@ -1,13 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64" fill="none">
-  <rect x="10" y="10" width="44" height="44" rx="12" fill="#FF6600" />
-  <text
-    x="32"
-    y="38"
-    text-anchor="middle"
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ht-slate" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0B111A" />
+    </linearGradient>
+    <linearGradient id="ht-wing" x1="41" y1="14" x2="56" y2="25" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0EA5E9" />
+    </linearGradient>
+  </defs>
+  <!-- Full rounded Midnight Slate squircle -->
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#ht-slate)" />
+  <!-- Sculpted bag handle arch -->
+  <path
+    d="M24.5 23.5V18.5C24.5 14.35 27.85 11 32 11C36.15 11 39.5 14.35 39.5 18.5V23.5"
+    stroke="#FFFFFF"
+    stroke-width="3.2"
+    stroke-linecap="round"
+  />
+  <!-- White tapered shopping bag body -->
+  <path
+    d="M19.8 22.5H44.2C45.3 22.5 46.2 23.3 46.35 24.4L49.2 48.2C49.42 50.05 47.98 51.7 46.12 51.7H17.88C16.02 51.7 14.58 50.05 14.8 48.2L17.65 24.4C17.8 23.3 18.7 22.5 19.8 22.5Z"
     fill="#FFFFFF"
-    font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
-    font-size="18"
-    font-weight="800"
-    letter-spacing="-0.5"
-  >HT</text>
+  />
+  <!-- Precision circular handle grommet anchor cutouts -->
+  <circle cx="24.5" cy="26.5" r="2.2" fill="#151D2B" />
+  <circle cx="39.5" cy="26.5" r="2.2" fill="#151D2B" />
+  <!-- Re-draw handle stems cleanly entering the grommets -->
+  <path d="M24.5 22V26.5M39.5 22V26.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
+  <!-- Cutout bold H whose right stem sweeps smoothly up-right toward the Telegram wing -->
+  <path
+    d="M24 31H28.3V37.6H35.6V31H39.6C42.2 30.8 45.2 28.8 47.8 25.4L48.4 28.1C45.3 31.8 42.3 35.6 40.3 40.2C39.9 41.2 39.8 42.6 39.8 45.6H35.6V41.1H28.3V45.6H24V31Z"
+    fill="#151D2B"
+  />
+  <!-- Vibrant sky-blue Telegram paper-plane wing -->
+  <path d="M43.2 20.6L56.2 14.4L52.6 26.8L48.8 23.2L46.4 25.6L46.8 22.1L43.2 20.6Z" fill="url(#ht-wing)" />
+  <path d="M46.8 22.1L54.4 16L48.8 23.2L46.4 25.6L46.8 22.1Z" fill="#0284C7" opacity="0.45" />
 </svg>
