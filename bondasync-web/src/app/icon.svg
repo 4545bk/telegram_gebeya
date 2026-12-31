@@ -1,34 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64" fill="none">
   <defs>
     <linearGradient id="ht-slate" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E293B" />
-      <stop offset="100%" stop-color="#0B111A" />
+      <stop offset="0%" stop-color="#263344" />
+      <stop offset="100%" stop-color="#0F1626" />
     </linearGradient>
   </defs>
   <!-- Rounded Midnight Slate squircle -->
   <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#ht-slate)" />
   <!-- Sculpted bag handle arch -->
   <path
-    d="M24.5 23.5V18.5C24.5 14.35 27.85 11 32 11C36.15 11 39.5 14.35 39.5 18.5V23.5"
+    d="M24.2 24V18.6C24.2 14.3 27.6 11 31.8 11C36 11 39.4 14.3 39.4 18.6V24"
     stroke="#FFFFFF"
     stroke-width="3.2"
     stroke-linecap="round"
   />
-  <!-- White tapered shopping bag body -->
+  <!-- Pure-white tapered shopping bag body -->
   <path
-    d="M19.8 22.5H44.2C45.3 22.5 46.2 23.3 46.35 24.4L49.2 48.2C49.42 50.05 47.98 51.7 46.12 51.7H17.88C16.02 51.7 14.58 50.05 14.8 48.2L17.65 24.4C17.8 23.3 18.7 22.5 19.8 22.5Z"
+    d="M19.5 22.8H44.1C45.2 22.8 46.1 23.6 46.25 24.7L49 48.2C49.2 50 47.8 51.6 45.95 51.6H17.65C15.8 51.6 14.4 50 14.6 48.2L17.35 24.7C17.5 23.6 18.4 22.8 19.5 22.8Z"
     fill="#FFFFFF"
   />
   <!-- Precision circular grommet anchor cutouts -->
-  <circle cx="24.5" cy="26.5" r="2.2" fill="#151D2B" />
-  <circle cx="39.5" cy="26.5" r="2.2" fill="#151D2B" />
-  <path d="M24.5 22V26.5M39.5 22V26.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
-  <!-- Cutout bold H sweeping smoothly up-right into the pure-white Telegram paper plane -->
+  <circle cx="24.2" cy="26.4" r="2.35" fill="#182233" />
+  <circle cx="39.4" cy="26.4" r="2.35" fill="#182233" />
+  <path d="M24.2 22V26.4M39.4 22V26.4" stroke="#FFFFFF" stroke-width="2.15" stroke-linecap="round" />
+  <!-- Continuous curving right-stem H swoosh flowing cleanly out the top-right shoulder into the paper plane -->
   <path
-    d="M24 31H28.3V37.6H35.6V31H39.6C42.2 30.8 45.2 28.8 47.8 25.4L48.4 28.1C45.3 31.8 42.3 35.6 40.3 40.2C39.9 41.2 39.8 42.6 39.8 45.6H35.6V41.1H28.3V45.6H24V31Z"
-    fill="#151D2B"
+    d="M23.5 31.2H27.9V38.2H34.7C36.4 31.4 40.9 26.6 47.4 22.7L48.7 25.1C42.9 29.8 39.9 35.8 39.6 45.6H35.1V41.7H27.9V45.6H23.5V31.2Z"
+    fill="#182233"
   />
-  <!-- Pure-white Telegram paper-plane wing with subtle silver 3D fold -->
-  <path d="M43.2 20.6L56.2 14.4L52.6 26.8L48.8 23.2L46.4 25.6L46.8 22.1L43.2 20.6Z" fill="#FFFFFF" />
-  <path d="M46.8 22.1L54.4 16L48.8 23.2L46.4 25.6L46.8 22.1Z" fill="#94A3B8" opacity="0.7" />
+  <!-- Pure-white flat Telegram paper-plane wing with matching dark slit aligned to the curved H swoosh -->
+  <path d="M41.5 20.6L57.2 14.2L51.5 29.4L47.7 23.6L53.8 17L45.9 22.3L41.5 20.6Z" fill="#FFFFFF" />
 </svg>
