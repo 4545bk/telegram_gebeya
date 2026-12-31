@@ -316,6 +316,9 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
             </nav>
 
             <div className="hidden shrink-0 items-center gap-4 text-ink-2 lg:flex">
+              <Link href="/submit" className="font-semibold text-accent transition-colors hover:underline">
+                {locale === "am" ? "+ ቻናል ያስገቡ" : "+ Add Channel"}
+              </Link>
               <Link href="/merchant" className="transition-colors hover:text-ink">
                 {locale === "am" ? "በሁሉ ተራ ይሽጡ" : "Sell on HuluTera"}
               </Link>

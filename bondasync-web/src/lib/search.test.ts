@@ -3,6 +3,10 @@ import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
 import { parseCaptionKeyValues } from "./caption-parser";
+import {
+  isBlockedChannelContent,
+  parseSubmittedHandle,
+} from "./channel-submit";
 import { detectEthiopianCity, inferItemCity, normalizeCityParam } from "./cities";
 import { detectConciergeIntent } from "./concierge";
 import { rankPersonalizedFeed } from "./feed";
@@ -545,5 +549,16 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     });
     expect(shortChat.accepted).toBe(false);
     expect(shortChat.reason).toBe("too_short");
+  });
+
+  it("validates public Telegram channel submissions and blocks private links, bots, and spam", () => {
+    expect(parseSubmittedHandle("https://t.me/s/HawassaPhones").handle).toBe("hawassaphones");
+    expect(parseSubmittedHandle("@addis_laptops").handle).toBe("addis_laptops");
+    expect(parseSubmittedHandle("https://t.me/+AYeGYsGXdjM4YmVk").handle).toBeNull();
+    expect(parseSubmittedHandle("@HuluTeraBot").handle).toBeNull();
+    expect(isBlockedChannelContent("addis1xbet", "1xbet VIP Tips", "Betting")).toBe(true);
+    expect(isBlockedChannelContent("hawassaphones", "Hawassa Phones", "iPhone & Samsung")).toBe(
+      false
+    );
   });
 });
