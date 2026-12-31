@@ -6,6 +6,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  BellRing,
   Check,
   ExternalLink,
   KeyRound,
@@ -419,7 +420,14 @@ export function AdminDashboardClient({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/push"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent-soft px-3.5 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+          >
+            <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+            Push &amp; Broadcast
+          </Link>
           <button
             type="button"
             disabled={loading}

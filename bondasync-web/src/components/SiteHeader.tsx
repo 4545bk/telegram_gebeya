@@ -15,6 +15,7 @@ import {
 import { ETHIOPIAN_CITIES, getCityLabel } from "@/lib/cities";
 import { useCity } from "./CityProvider";
 import { useLanguage } from "./LanguageProvider";
+import { PushBellButton } from "./PushBellButton";
 import { useWatchlist } from "./WatchlistProvider";
 
 interface SiteHeaderProps {
@@ -235,6 +236,9 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
               አማ
             </button>
           </div>
+
+          {/* Native Web Push Alert Bell (auto-hides if VAPID unset or in Telegram WebView) */}
+          <PushBellButton />
 
           {/* Saved Watchlist Trigger */}
           <button

@@ -9,6 +9,10 @@ import {
 import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
 import { parseCaptionKeyValues } from "./caption-parser";
 import {
+  formatTelegramDealCaption,
+  selectDailyDigestDeals,
+} from "./channel-broadcast";
+import {
   isBlockedChannelContent,
   parseSubmittedHandle,
 } from "./channel-submit";
@@ -39,6 +43,7 @@ import {
   buildOfferTelegramDeepLink,
   validateOfferPayload,
 } from "./offers";
+import { validatePushSubscription } from "./push";
 import { annotateMarketDeals } from "./price-intel";
 import { checkRateLimit, resetRateLimitStoreForTests } from "./rate-limit";
 import {
@@ -654,5 +659,79 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(sameBoost).toBeGreaterThanOrEqual(40);
     const orthogonalBoost = scoreVectorSimilarity(vecA, [0, 0, 1, 0]);
     expect(orthogonalBoost).toBe(0);
+  });
+
+  it("validates Web Push subscriptions securely and formats diverse Telegram daily deal broadcasts (M4)", () => {
+    const validSub = validatePushSubscription({
+      endpoint: "https://fcm.googleapis.com/fcm/send/example-token-12345",
+      keys: {
+        p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+        auth: "tBHItJI5svbpez7KI4CCXg",
+      },
+    });
+    expect(validSub?.endpoint).toContain("https://fcm.googleapis.com/");
+    expect(
+      validatePushSubscription({
+        endpoint: "http://fcm.googleapis.com/insecure",
+        keys: { p256dh: "A".repeat(40), auth: "B".repeat(20) },
+      })
+    ).toBeNull();
+    expect(
+      validatePushSubscription({
+        endpoint: "https://127.0.0.1/ssrf",
+        keys: { p256dh: "A".repeat(40), auth: "B".repeat(20) },
+      })
+    ).toBeNull();
+    expect(
+      validatePushSubscription({
+        endpoint: "https://localhost:8080/ssrf",
+        keys: { p256dh: "A".repeat(40), auth: "B".repeat(20) },
+      })
+    ).toBeNull();
+
+    const digest = selectDailyDigestDeals(
+      [
+        makeItem({
+          id: "deal-1",
+          channel: "shop_alpha",
+          messageId: 100,
+          title: "iPhone 15 <Pro> & Max",
+          priceETB: 95000,
+          priceDropPercent: 18,
+          location: "Addis Ababa",
+        }),
+        makeItem({
+          id: "deal-dup-shop",
+          channel: "shop_alpha",
+          title: "Second item same shop",
+          priceETB: 40000,
+          priceDropPercent: 15,
+        }),
+        makeItem({
+          id: "deal-2",
+          channel: "shop_beta",
+          title: "MacBook Air M2",
+          priceETB: 112000,
+          dealPercentBelowMedian: 14,
+          location: "Hawassa",
+        }),
+        makeItem({
+          id: "job-skip",
+          channel: "jobs_ch",
+          postType: "job",
+          images: [],
+          priceETB: 25000,
+          priceDropPercent: 30,
+        }),
+      ],
+      3
+    );
+    expect(digest.map((d) => d.id)).toEqual(["deal-1", "deal-2"]);
+
+    const formatted = formatTelegramDealCaption(digest[0], "https://hulutera.com");
+    expect(formatted.productUrl).toBe("https://hulutera.com/p/shop_alpha/100");
+    expect(formatted.caption).toContain("iPhone 15 &lt;Pro&gt; &amp; Max");
+    expect(formatted.caption).toContain("95,000 ETB");
+    expect(formatted.caption).toContain("-18%");
   });
 });
