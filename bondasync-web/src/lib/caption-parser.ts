@@ -189,3 +189,90 @@ export function parseCaptionKeyValues(
 
   return results;
 }
+
+const DM_TRIGGER_REGEX =
+  /(?:dm|inbox|pm|contact|order|call|message|msg|admin|owner|seller|buy|price|text|talk|📥|📩|💬|👤|📞|📲|👉|ያናግሩ|ለማዘዝ|ዋጋ)/i;
+
+const IGNORED_HANDLES = new Set([
+  "huluterabot",
+  "huluteradeals",
+  "hulutera",
+  "telegram",
+  "botfather",
+]);
+
+/**
+ * Extracts the direct seller / shop-owner Telegram DM handle from a listing caption
+ * (e.g. "Dm📥@nahom_bn", "Inbox @seller_et", "https://t.me/nahom_bn"), ignoring the
+ * broadcast channel's own handle so buyers jump straight into a 1-on-1 DM with the owner.
+ */
+export function extractSellerDmHandle(
+  rawCaption: string | null | undefined,
+  shopChannel?: string | null
+): string | null {
+  if (!rawCaption || rawCaption.trim().length < 4) return null;
+
+  const ownChannel = (shopChannel ?? "").trim().replace(/^@+/, "").toLowerCase();
+  const candidates: Array<{ handle: string; score: number; index: number }> = [];
+  const seen = new Set<string>();
+
+  // Match @username or t.me/username (excluding invite links t.me/+... and post links t.me/ch/123)
+  const regex =
+    /(?:@([a-zA-Z][a-zA-Z0-9_]{3,31})|(?:https?:\/\/)?(?:www\.)?t\.me\/([a-zA-Z][a-zA-Z0-9_]{3,31})(?!\/\d+))/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(rawCaption)) !== null) {
+    const raw = (match[1] ?? match[2] ?? "").trim();
+    if (!raw) continue;
+    const lower = raw.toLowerCase();
+    if (
+      lower === ownChannel ||
+      lower.endsWith("bot") ||
+      lower === "joinchat" ||
+      lower === "share" ||
+      IGNORED_HANDLES.has(lower)
+    ) {
+      continue;
+    }
+
+    // Score handles that appear right next to DM/contact cues highest
+    const windowStart = Math.max(0, match.index - 36);
+    const before = rawCaption.slice(windowStart, match.index);
+    const after = rawCaption.slice(match.index + match[0].length, match.index + match[0].length + 24);
+    let score = 10;
+    if (DM_TRIGGER_REGEX.test(before)) score += 50;
+    if (DM_TRIGGER_REGEX.test(after)) score += 20;
+    // Prefer handles near the bottom of the caption (where Ethiopian shops put contact info)
+    if (match.index > rawCaption.length * 0.45) score += 10;
+
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      candidates.push({ handle: raw, score, index: match.index });
+    } else {
+      const existing = candidates.find((c) => c.handle.toLowerCase() === lower);
+      if (existing && score > existing.score) {
+        existing.score = score;
+      }
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.score - a.score || b.index - a.index);
+  return candidates[0]!.handle;
+}
+
+/**
+ * Builds a clean Telegram deep link opening a pre-filled 1-on-1 DM with the item owner.
+ */
+export function buildSellerDmUrl(
+  handle: string,
+  itemTitle: string,
+  itemUrl?: string,
+  askPrice = false
+): string {
+  const clean = handle.trim().replace(/^@+/, "");
+  const question = askPrice
+    ? `Selam! How much is "${itemTitle.slice(0, 80)}"?`
+    : `Selam! Is "${itemTitle.slice(0, 80)}" still available?`;
+  const text = itemUrl ? `${question} (via HuluTera: ${itemUrl})` : `${question} (via HuluTera)`;
+  return `https://t.me/${encodeURIComponent(clean)}?text=${encodeURIComponent(text)}`;
+}

@@ -7,7 +7,11 @@ import {
   encodeAlertStartPayload,
 } from "./alert-deeplink";
 import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
-import { parseCaptionKeyValues } from "./caption-parser";
+import {
+  buildSellerDmUrl,
+  extractSellerDmHandle,
+  parseCaptionKeyValues,
+} from "./caption-parser";
 import {
   formatTelegramDealCaption,
   selectDailyDigestDeals,
@@ -814,5 +818,23 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(isSafeMediaUrl("https://cdn.hulutera.com/shop/123.webp")).toBe(true);
     expect(isSafeMediaUrl("https://pub-5b5339b09d80478aa83686b8a76f5426.r2.dev/a.webp")).toBe(true);
     expect(isSafeMediaUrl("https://evil-example.com/a.webp")).toBe(false);
+  });
+
+  it("extracts personal seller DM handles like 'Dm📥@nahom_bn' and builds direct Ask Price links", () => {
+    const caption =
+      "BK COMPUTERS\nNEW ARRIVAL\nAsus ROG Strix Core i9\nJoin @bkcomputers\nDm📥@nahom_bn\nCall 0911223344";
+    expect(extractSellerDmHandle(caption, "bkcomputers")).toBe("nahom_bn");
+    expect(extractSellerDmHandle("Join @bkcomputers only", "bkcomputers")).toBeNull();
+    expect(extractSellerDmHandle("Contact @HuluTeraBot", "bkcomputers")).toBeNull();
+
+    const dmUrl = buildSellerDmUrl(
+      "nahom_bn",
+      "Asus ROG Strix Core i9",
+      "https://www.hulutera.com/p/bkcomputers/12262",
+      true
+    );
+    expect(dmUrl).toContain("https://t.me/nahom_bn?text=");
+    expect(decodeURIComponent(dmUrl)).toContain("How much is");
+    expect(decodeURIComponent(dmUrl)).toContain("via HuluTera");
   });
 });

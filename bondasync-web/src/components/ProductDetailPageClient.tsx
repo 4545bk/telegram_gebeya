@@ -26,7 +26,11 @@ import {
   X,
   ZoomIn,
 } from "lucide-react";
-import { parseCaptionKeyValues } from "@/lib/caption-parser";
+import {
+  buildSellerDmUrl,
+  extractSellerDmHandle,
+  parseCaptionKeyValues,
+} from "@/lib/caption-parser";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
 import { recordRecentlyViewed } from "@/lib/recently-viewed";
@@ -78,6 +82,7 @@ export function ProductDetailPageClient({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
+  const [desktopNotesExpanded, setDesktopNotesExpanded] = useState(false);
   const [showSectionTabs, setShowSectionTabs] = useState(false);
   const [activeSection, setActiveSection] = useState<"top" | "details" | "similar">("top");
   const [refCopied, setRefCopied] = useState(false);
@@ -238,6 +243,68 @@ export function ProductDetailPageClient({
     openExternal(item.postUrl);
   };
 
+  const sellerDmHandle = extractSellerDmHandle(item.rawCaption, item.channel);
+  const isPriceOnRequest = item.priceETB === null;
+  const isLongCaption =
+    Boolean(item.rawCaption) &&
+    (item.rawCaption.length > 260 || item.rawCaption.split(/\r?\n/).length > 7);
+
+  const openSellerDm = () => {
+    if (!sellerDmHandle) {
+      openTelegramPost();
+      return;
+    }
+    trackEvent({
+      type: "telegram_click",
+      channel: item.channel,
+      messageId: item.messageId,
+    });
+    const dmUrl = buildSellerDmUrl(
+      sellerDmHandle,
+      item.title,
+      getCanonicalUrl(),
+      isPriceOnRequest
+    );
+    openExternal(dmUrl);
+  };
+
+  /** Renders raw seller notes with clickable @telegram_handles (100% React-safe, zero innerHTML). */
+  const renderInteractiveNotes = (text: string) => {
+    const parts = text.split(/(@[a-zA-Z][a-zA-Z0-9_]{3,31})/g);
+    return parts.map((part, idx) => {
+      if (/^@[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(part)) {
+        const clean = part.slice(1);
+        const href = buildSellerDmUrl(
+          clean,
+          item.title,
+          getCanonicalUrl(),
+          isPriceOnRequest
+        );
+        return (
+          <a
+            key={`${clean}-${idx}`}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              e.preventDefault();
+              trackEvent({
+                type: "telegram_click",
+                channel: item.channel,
+                messageId: item.messageId,
+              });
+              openExternal(href);
+            }}
+            className="inline-flex items-center gap-0.5 rounded-md bg-accent-soft px-1.5 py-0.5 font-semibold text-accent underline-offset-2 hover:bg-accent hover:text-accent-ink"
+          >
+            {part}
+          </a>
+        );
+      }
+      return <span key={idx}>{part}</span>;
+    });
+  };
+
   const jumpToSection = (sec: "top" | "details" | "similar") => {
     setActiveSection(sec);
     if (sec === "top") {
@@ -314,7 +381,7 @@ export function ProductDetailPageClient({
 
       <main
         id="main-content"
-        className="ios-enter mx-auto max-w-[1480px] px-3 pb-24 pt-3 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
+        className="ios-enter mx-auto max-w-[1680px] px-3 pb-24 pt-3 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
       >
         {/* ================= MOBILE AMAZON PRODUCT LAYOUT (< 640px) ================= */}
         <div className="sm:hidden">
@@ -465,11 +532,25 @@ export function ProductDetailPageClient({
             </div>
           </div>
 
-          {/* 5. Price: text-3xl font-medium */}
-          <div className="mt-1 flex flex-wrap items-baseline gap-2">
+          {/* 5. Price: text-3xl font-medium + 1-tap Ask Price DM button for Price on request */}
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
             <p className="text-3xl font-medium tabular-nums text-ink">
               {priceDisplay}
             </p>
+            {isPriceOnRequest && sellerDmHandle && !isSold && (
+              <button
+                type="button"
+                onClick={openSellerDm}
+                className="ios-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+              >
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {locale === "am"
+                    ? `ዋጋ ጠይቅ · @${sellerDmHandle}`
+                    : `DM @${sellerDmHandle}`}
+                </span>
+              </button>
+            )}
             {item.priceDropPercent && item.previousPriceETB ? (
               <>
                 <span className="text-sm text-ink-3 line-through tabular-nums">
@@ -574,7 +655,7 @@ export function ProductDetailPageClient({
                   </summary>
                   <div className="border-t border-line p-3.5">
                     <p className="whitespace-pre-line break-words text-sm leading-relaxed text-ink-2">
-                      {item.rawCaption}
+                      {renderInteractiveNotes(item.rawCaption)}
                     </p>
                   </div>
                 </details>
@@ -591,7 +672,7 @@ export function ProductDetailPageClient({
                         descExpanded ? "" : "line-clamp-8"
                       }`}
                     >
-                      {item.rawCaption}
+                      {renderInteractiveNotes(item.rawCaption)}
                     </p>
                     {item.rawCaption.length > 220 && (
                       <button
@@ -675,9 +756,9 @@ export function ProductDetailPageClient({
             </Link>
           </nav>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,6.5fr)_minmax(0,4.5fr)_330px] lg:items-start lg:gap-8">
-            {/* Col 1: Vertical Thumbnail Strip + Large Edge-to-Edge Desktop Gallery + Seller Trust Card */}
-            <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,6.5fr)_minmax(0,4.5fr)_340px] lg:items-start lg:gap-8">
+            {/* Col 1: Sticky Vertical Thumbnail Strip + Large Desktop Gallery + Seller Trust Card */}
+            <div className="space-y-4 lg:sticky lg:top-24">
               <div className="flex gap-3.5">
                 {item.images.length > 1 && (
                   <div className="no-scrollbar flex max-h-[640px] w-20 shrink-0 flex-col gap-2.5 overflow-y-auto">
@@ -878,10 +959,24 @@ export function ProductDetailPageClient({
                   {item.title}
                 </h1>
 
-                <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
+                <div className="mt-3 flex flex-wrap items-center gap-3">
                   <p className="text-3xl font-bold tabular-nums text-ink">
                     {priceDisplay}
                   </p>
+                  {isPriceOnRequest && sellerDmHandle && !isSold && (
+                    <button
+                      type="button"
+                      onClick={openSellerDm}
+                      className="ios-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {locale === "am"
+                          ? `ዋጋ ጠይቅ · DM @${sellerDmHandle}`
+                          : `Ask Price · DM @${sellerDmHandle}`}
+                      </span>
+                    </button>
+                  )}
                   {item.priceDropPercent && item.previousPriceETB ? (
                     <>
                       <span className="text-sm text-ink-3 line-through tabular-nums">
@@ -950,7 +1045,7 @@ export function ProductDetailPageClient({
                 )}
               </div>
 
-              {/* Seller Notes on Desktop (collapsible when structured specs already extracted) */}
+              {/* Seller Notes on Desktop (always neatly clamped so long captions never dwarf the product photo!) */}
               {item.rawCaption && (
                 hasRichSpecs ? (
                   <details className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -964,21 +1059,50 @@ export function ProductDetailPageClient({
                     </summary>
                     <div className="border-t border-line p-4">
                       <p className="whitespace-pre-line break-words text-xs leading-relaxed text-ink-2">
-                        {item.rawCaption}
+                        {renderInteractiveNotes(item.rawCaption)}
                       </p>
                     </div>
                   </details>
                 ) : (
                   <div className="overflow-hidden rounded-xl border border-line bg-surface">
-                    <div className="border-b border-line bg-surface-2 px-4 py-2.5">
+                    <div className="flex items-center justify-between border-b border-line bg-surface-2 px-4 py-2.5">
                       <h2 className="text-xs font-bold text-ink">
                         {locale === "am" ? "የሻጭ ማስታወሻ" : "Seller notes"}
                       </h2>
+                      {sellerDmHandle && (
+                        <button
+                          type="button"
+                          onClick={openSellerDm}
+                          className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                        >
+                          <Send className="h-3 w-3" aria-hidden="true" />
+                          <span>DM @{sellerDmHandle}</span>
+                        </button>
+                      )}
                     </div>
-                    <div className="p-4">
-                      <p className="whitespace-pre-line break-words text-xs leading-relaxed text-ink-2">
-                        {item.rawCaption}
+                    <div className="relative p-4">
+                      <p
+                        className={`whitespace-pre-line break-words text-xs leading-relaxed text-ink-2 ${
+                          !desktopNotesExpanded && isLongCaption ? "line-clamp-7" : ""
+                        }`}
+                      >
+                        {renderInteractiveNotes(item.rawCaption)}
                       </p>
+                      {isLongCaption && (
+                        <button
+                          type="button"
+                          onClick={() => setDesktopNotesExpanded((prev) => !prev)}
+                          className="mt-2.5 inline-flex min-h-9 items-center gap-1 rounded-full border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:text-accent"
+                        >
+                          {desktopNotesExpanded
+                            ? locale === "am"
+                              ? "ትንሽ አሳይ"
+                              : "Show less"
+                            : locale === "am"
+                              ? "ሙሉ ማስታወሻ አሳይ"
+                              : "Show full seller notes"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 )
@@ -1004,6 +1128,21 @@ export function ProductDetailPageClient({
               </div>
 
               <div className="space-y-2.5">
+                {sellerDmHandle && !isSold && (
+                  <button
+                    type="button"
+                    onClick={openSellerDm}
+                    className="btn-primary w-full"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    {isPriceOnRequest
+                      ? locale === "am"
+                        ? `ዋጋ ጠይቅ · DM @${sellerDmHandle}`
+                        : `Ask Price · DM @${sellerDmHandle}`
+                      : `DM @${sellerDmHandle}`}
+                  </button>
+                )}
+
                 <a
                   href={item.postUrl}
                   target="_blank"
@@ -1012,7 +1151,7 @@ export function ProductDetailPageClient({
                     e.preventDefault();
                     openTelegramPost();
                   }}
-                  className="btn-primary w-full"
+                  className={sellerDmHandle && !isSold ? "btn-outline w-full" : "btn-primary w-full"}
                 >
                   {postType === "product" ? t("openOnTelegram") : sectorMeta.ctaLabel}
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -1171,7 +1310,7 @@ export function ProductDetailPageClient({
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
               {similarItems.map((similar) => (
                 <ProductCard
                   key={similar.id}
@@ -1196,18 +1335,29 @@ export function ProductDetailPageClient({
           {locale === "am" ? "ዋጋ ድርድር" : "Make offer"}
         </button>
 
-        <a
-          href={item.postUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => {
-            e.preventDefault();
-            openTelegramPost();
-          }}
-          className="btn-primary flex-1"
-        >
-          {postType === "product" ? t("openOnTelegram") : sectorMeta.ctaLabel}
-        </a>
+        {isPriceOnRequest && sellerDmHandle && !isSold ? (
+          <button
+            type="button"
+            onClick={openSellerDm}
+            className="btn-primary flex-1"
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+            <span className="truncate">DM @{sellerDmHandle}</span>
+          </button>
+        ) : (
+          <a
+            href={item.postUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              e.preventDefault();
+              openTelegramPost();
+            }}
+            className="btn-primary flex-1"
+          >
+            {postType === "product" ? t("openOnTelegram") : sectorMeta.ctaLabel}
+          </a>
+        )}
       </div>
 
       <ImageLightbox
