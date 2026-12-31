@@ -21,7 +21,9 @@ import {
   Scale,
   Send,
   Share2,
+  ShieldAlert,
   ShieldCheck,
+  X,
   ZoomIn,
 } from "lucide-react";
 import { parseCaptionKeyValues } from "@/lib/caption-parser";
@@ -39,6 +41,7 @@ import {
   formatRecencyLabel,
 } from "./categories";
 import { useCompare } from "./CompareProvider";
+import { Dialog } from "./Dialog";
 import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
 import { useLanguage } from "./LanguageProvider";
@@ -81,6 +84,12 @@ export function ProductDetailPageClient({
   const [linkCopied, setLinkCopied] = useState(false);
   const [reportedSold, setReportedSold] = useState(item.status === "sold");
   const [isReportingSold, setIsReportingSold] = useState(false);
+  const [scamModalOpen, setScamModalOpen] = useState(false);
+  const [scamReason, setScamReason] = useState("scam_deposit");
+  const [scamNote, setScamNote] = useState("");
+  const [scamBusy, setScamBusy] = useState(false);
+  const [scamSubmitted, setScamSubmitted] = useState(false);
+  const [scamError, setScamError] = useState<string | null>(null);
 
   const trackRef = useRef<HTMLDivElement>(null);
   const mobileGallerySentinelRef = useRef<HTMLDivElement>(null);
@@ -1093,7 +1102,7 @@ export function ProductDetailPageClient({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between border-t border-line pt-3 text-[11px] text-ink-3">
+              <div className="flex items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-ink-3">
                 <button
                   type="button"
                   onClick={() => void handleCopyRef()}
@@ -1101,16 +1110,43 @@ export function ProductDetailPageClient({
                 >
                   {refCopied ? t("linkCopied") : `Ref #${item.messageId}`}
                 </button>
-                <button
-                  type="button"
-                  disabled={isSold || isReportingSold}
-                  onClick={() => void handleReportSold()}
-                  className="inline-flex items-center gap-1 hover:text-danger disabled:opacity-50"
-                >
-                  <Flag className="h-3 w-3" aria-hidden="true" />
-                  {isSold ? t("markedSold") : t("reportSold")}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={isSold || isReportingSold}
+                    onClick={() => void handleReportSold()}
+                    className="inline-flex items-center gap-1 hover:text-danger disabled:opacity-50"
+                  >
+                    <Flag className="h-3 w-3" aria-hidden="true" />
+                    {isSold ? t("markedSold") : t("reportSold")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScamError(null);
+                      setScamModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 hover:text-danger"
+                  >
+                    <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                    {scamSubmitted ? "Reported" : "Report scam"}
+                  </button>
+                </div>
               </div>
+
+              {(item.priceETB ?? 0) >= 5000 && (
+                <div className="rounded-xl border border-line bg-surface-2/70 p-3 text-[11px] leading-relaxed text-ink-2">
+                  <p className="inline-flex items-center gap-1 font-semibold text-ink">
+                    <ShieldCheck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    {locale === "am" ? "ደህንነቱ የተጠበቀ ግዢ" : "Safe buying in Ethiopia"}
+                  </p>
+                  <p className="mt-1">
+                    {locale === "am"
+                      ? "በሕዝብ ቦታ ተገናኝተው እቃውን ሳያዩ በቴሌብር ወይም ባንክ ቅድሚያ ክፍያ አይላኩ።"
+                      : "Meet in a public place and inspect the item in person before paying via Telebirr or bank transfer. Never pay advance booking fees to unverified sellers."}
+                  </p>
+                </div>
+              )}
             </aside>
           </div>
         </div>
@@ -1186,6 +1222,131 @@ export function ProductDetailPageClient({
         item={item}
         onClose={() => setOfferModalOpen(false)}
       />
+
+      <Dialog
+        open={scamModalOpen}
+        onClose={() => setScamModalOpen(false)}
+        labelledBy="report-scam-title"
+        size="sm"
+      >
+        <div className="p-5 pb-[calc(1.25rem+var(--safe-bottom))] sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-danger">Buyer Safety</p>
+              <h2
+                id="report-scam-title"
+                className="mt-0.5 font-display text-lg font-bold text-ink"
+              >
+                Report suspicious listing
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setScamModalOpen(false)}
+              aria-label="Close report dialog"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-line text-ink-2 hover:text-ink"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {scamSubmitted ? (
+            <div className="mt-4 rounded-2xl border border-accent/30 bg-accent-soft/60 p-4 text-xs text-ink">
+              <p className="font-semibold text-accent">Thank you — report recorded.</p>
+              <p className="mt-1 text-ink-2">
+                Listings with multiple independent reports are automatically flagged for
+                HuluTera moderation review.
+              </p>
+            </div>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (scamBusy) return;
+                setScamBusy(true);
+                setScamError(null);
+                try {
+                  const res = await fetch("/api/products/report-scam", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      channel: item.channel,
+                      messageId: item.messageId,
+                      reason: scamReason,
+                      note: scamNote.trim() || undefined,
+                    }),
+                  });
+                  const data = (await res.json()) as { error?: string };
+                  if (!res.ok) {
+                    setScamError(data.error ?? "Could not submit report.");
+                    return;
+                  }
+                  setScamSubmitted(true);
+                  setScamNote("");
+                } catch {
+                  setScamError("Network error submitting report.");
+                } finally {
+                  setScamBusy(false);
+                }
+              }}
+              className="mt-4 space-y-3.5"
+            >
+              <div>
+                <label
+                  htmlFor="scam-reason"
+                  className="block text-xs font-semibold text-ink"
+                >
+                  What is the issue?
+                </label>
+                <select
+                  id="scam-reason"
+                  value={scamReason}
+                  onChange={(e) => setScamReason(e.target.value)}
+                  className="mt-1.5 min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink focus:border-accent focus:bg-surface focus:outline-none"
+                >
+                  <option value="scam_deposit">Asked for advance deposit / suspected scam</option>
+                  <option value="fake_price">Fake or misleading ETB price</option>
+                  <option value="wrong_info">Wrong photos or item details</option>
+                  <option value="duplicate">Duplicate / spam post</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="scam-note"
+                  className="block text-xs font-semibold text-ink"
+                >
+                  Optional details
+                </label>
+                <textarea
+                  id="scam-note"
+                  rows={2}
+                  maxLength={280}
+                  value={scamNote}
+                  onChange={(e) => setScamNote(e.target.value)}
+                  placeholder="Share brief context to help protect other buyers…"
+                  className="mt-1.5 w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:bg-surface focus:outline-none"
+                />
+              </div>
+
+              {scamError && (
+                <p role="alert" className="text-xs font-semibold text-danger">
+                  {scamError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={scamBusy}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-danger px-4 text-sm font-semibold text-surface transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                {scamBusy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                Submit safety report
+              </button>
+            </form>
+          )}
+        </div>
+      </Dialog>
     </>
   );
 }

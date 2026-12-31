@@ -1,6 +1,7 @@
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import type { CategoryShowcaseData, MegaMenuTile } from "@/components/CategoryMegaMenu";
 import { HomeShowcase } from "@/components/HomeShowcase";
+import { RecentlyViewedStrip } from "@/components/RecentlyViewedStrip";
 import { RetryButton } from "@/components/RetryButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -261,6 +262,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           showcase={showcase}
           isLandingView={isLandingView}
         />
+
+        {isLandingView && <RecentlyViewedStrip />}
 
         {/* Global Searchable Catalog */}
         <div id="catalog-section" className="scroll-mt-24">
