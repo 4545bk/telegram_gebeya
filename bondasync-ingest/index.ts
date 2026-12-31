@@ -4,6 +4,13 @@ import { S3Client } from "bun";
 import { GoogleGenAI } from "@google/genai";
 import * as cheerio from "cheerio";
 import sharp from "sharp";
+import {
+  chunkItems,
+  extractTextBatchWithGemini,
+  mergeWithIntegrityGuards,
+  polishListingTitle,
+  splitBatchEligiblePosts,
+} from "./batch-ai";
 import { DEFAULT_CHANNELS } from "./channels";
 import {
   archiveStaleSoldProducts,
@@ -663,25 +670,7 @@ async function extractListingWithGemini(
       }
 
       const parsed = JSON.parse(text) as ExtractedListing;
-      const { category, subCategory } = normalizeCategory(
-        parsed.category,
-        parsed.subCategory
-      );
-
-      return {
-        ...parsed,
-        postType: normalizePostType(parsed.postType),
-        category,
-        subCategory,
-        priceETB: sanitizePriceETB(parsed.priceETB),
-        phone: normalizePhoneET(parsed.phone),
-        location: normalizeAddisLocation(parsed.location, post.rawCaption),
-        organization: parsed.organization?.trim() || null,
-        deadline: parsed.deadline?.trim() || null,
-        employmentType: parsed.employmentType?.trim() || null,
-        applyUrl: parsed.applyUrl?.trim() || null,
-        status: SOLD_CAPTION_REGEX.test(post.rawCaption) ? "sold" : parsed.status,
-      };
+      return mergeWithIntegrityGuards(parsed, post.rawCaption);
     } catch (error) {
       lastError = error;
       if (attempt < maxAttempts && isRetryableGeminiError(error)) {
@@ -1032,13 +1021,18 @@ async function runSyncPass(
   }
 ): Promise<void> {
   const startedAt = new Date();
-  const { channels, inactive, coolingDown } = await resolveTargetChannels(
+  const {
+    channels: resolvedChannels,
+    inactive,
+    coolingDown,
+  } = await resolveTargetChannels(
     mongo,
     options.cliChannels,
     options.tier,
     options.shardIndex,
     options.shardTotal
   );
+  let channels = [...resolvedChannels];
 
   if (channels.length === 0) {
     console.log("No channels configured. Add handles to channels.ts.");
@@ -1161,6 +1155,41 @@ async function runSyncPass(
 
     const candidateCap = MAX_CANDIDATES_PER_CHANNEL * options.backfillPages;
     const candidates = scraped.posts.filter(isProductCandidate).slice(0, candidateCap);
+
+    // Phase 1: 10x Gemini Batch Extraction for uncached text-rich posts that miss Tier-1 fast-path
+    const batchExtractedMap = new Map<number, ExtractedListing>();
+    if (ai) {
+      const uncachedNeedingAi = candidates.filter((post) => {
+        const key = `${channel}:${post.messageId}`;
+        if (!options.force) {
+          const dbMatch = dbExisting?.get(post.messageId);
+          if (dbMatch && dbMatch.aiExtracted) return false;
+          const localMatch = localCache.get(key);
+          if (localMatch && localMatch.aiExtracted) return false;
+        }
+        if (!options.aiOnly && tryFastExtract(post.rawCaption).matched) {
+          return false;
+        }
+        return true;
+      });
+
+      const { batchText } = splitBatchEligiblePosts(uncachedNeedingAi);
+      for (const batch of chunkItems(batchText, 10)) {
+        try {
+          const batchOut = await extractTextBatchWithGemini(ai, GEMINI_MODEL, batch);
+          for (const [msgId, item] of batchOut.entries()) {
+            batchExtractedMap.set(msgId, item);
+          }
+          if (batchText.length > 10) await Bun.sleep(1000);
+        } catch (batchErr) {
+          console.warn(
+            `[batch-ai] @${channel} batch (${batch.length} posts) degraded gracefully:`,
+            batchErr instanceof Error ? batchErr.message : String(batchErr)
+          );
+          break;
+        }
+      }
+    }
 
     let reusedCached = 0;
     let fastPathParsed = 0;
@@ -1349,8 +1378,22 @@ async function runSyncPass(
         if (!options.aiOnly) {
           const fast = tryFastExtract(post.rawCaption);
           if (fast.matched) {
-            extracted = fast.listing;
+            extracted = {
+              ...fast.listing,
+              title: polishListingTitle(fast.listing.title, post.rawCaption, {
+                brand: fast.listing.brand,
+                category: fast.listing.category,
+              }),
+            };
             extractionMethod = "fast-path";
+          }
+        }
+
+        if (!extracted) {
+          const preBatched = batchExtractedMap.get(post.messageId);
+          if (preBatched) {
+            extracted = preBatched;
+            extractionMethod = "gemini";
           }
         }
 

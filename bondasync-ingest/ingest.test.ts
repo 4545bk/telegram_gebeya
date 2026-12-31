@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import {
+  chunkItems,
+  mergeWithIntegrityGuards,
+  polishListingTitle,
+  splitBatchEligiblePosts,
+} from "./batch-ai";
+import {
   classifyDiscoveredChannel,
   extractCandidateHandlesFromText,
 } from "./discover";
@@ -252,5 +258,60 @@ describe("500K-channel tiering & sharding", () => {
     expect(normalizeAddisLocation(null, "Delivery inside Harar / ሀረር")).toBe("Harar");
     expect(normalizeAddisLocation(null, "Adama / ናዝሬት electronics shop")).toBe("Adama");
     expect(normalizeAddisLocation(null, "ባህር ዳር mobile center")).toBe("Bahir Dar");
+  });
+});
+
+describe("Phase 1: 10x Gemini Batching, Title Polish & Integrity Guards", () => {
+  it("polishes messy car Key:Value and emoji-spam Telegram titles cleanly", () => {
+    const bydCaption =
+      "Bank 50%50 Make: BYD Model: e2 Generation: 1St Trim: Flying Year: 2025/3 Total price: 4,900,000 Birr";
+    expect(polishListingTitle("Make BYD", bydCaption)).toBe("BYD e2 Flying 2025");
+
+    expect(
+      polishListingTitle(
+        "🔥🔥 NEW ARRIVAL: iPhone 13 Pro 256GB 68,000 birr DM 0911223344",
+        "iPhone 13 Pro 256GB 68,000 ETB",
+        { brand: "Apple", category: "phones" }
+      )
+    ).toBe("Apple iPhone 13 Pro 256GB");
+  });
+
+  it("splits text-rich posts for 10x batching while keeping photo-only captions on Multimodal Vision", () => {
+    const { batchText, visionOnly } = splitBatchEligiblePosts([
+      {
+        channel: "addisphones",
+        messageId: 1,
+        rawCaption:
+          "Clean Samsung Galaxy S23 Ultra 256GB with box and original charger in Bole",
+        photos: ["https://example.com/1.jpg"],
+      },
+      {
+        channel: "bonda_shop",
+        messageId: 2,
+        rawCaption: "2500 birr inbox",
+        photos: ["https://example.com/2.jpg"],
+      },
+    ]);
+    expect(batchText.map((p) => p.messageId)).toEqual([1]);
+    expect(visionOnly.map((p) => p.messageId)).toEqual([2]);
+    expect(chunkItems([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+  });
+
+  it("enforces deterministic ETB price, phone, and SOLD integrity over AI hallucinations", () => {
+    const guarded = mergeWithIntegrityGuards(
+      {
+        title: "🔥🔥 HOT DEAL Dell XPS 13",
+        category: "electronics",
+        priceETB: 911223344,
+        phone: "invalid",
+        status: "available",
+      },
+      "Dell XPS 13 Core i7 16GB RAM Price: 85,000 ETB in Hawassa Call 0911223344 SOLD OUT"
+    );
+    expect(guarded.priceETB).toBe(85000);
+    expect(guarded.phone).toBe("+251911223344");
+    expect(guarded.location).toBe("Hawassa");
+    expect(guarded.status).toBe("sold");
+    expect(guarded.title).toBe("Dell XPS 13");
   });
 });
