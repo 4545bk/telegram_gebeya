@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTelegramBackButton } from "@/lib/telegram";
 
@@ -31,12 +31,18 @@ export function Dialog({
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const stableClose = useCallback(() => {
+    onCloseRef.current();
+  }, []);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  useTelegramBackButton(open, onClose);
+  useTelegramBackButton(open, stableClose);
 
   useEffect(() => {
     if (!open) return;
@@ -48,14 +54,14 @@ export function Dialog({
     document.documentElement.style.overflow = "hidden";
 
     const panel = panelRef.current;
-    if (panel) {
+    if (panel && !panel.contains(document.activeElement)) {
       panel.focus({ preventScroll: true });
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -98,7 +104,7 @@ export function Dialog({
       document.documentElement.style.overflow = prevOverflow;
       previousFocusRef.current?.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!mounted || !open) return null;
 

@@ -68,14 +68,14 @@ export function MobileCategories({
         <form
           action="/"
           method="get"
-          className="flex h-11 items-center gap-2 rounded-full bg-canvas px-4 text-ink"
+          className="flex h-11 items-center gap-2 rounded-full bg-canvas px-4 text-ink transition-shadow focus-within:ring-2 focus-within:ring-accent-ink/40"
         >
           <Search size={16} aria-hidden="true" className="shrink-0 text-ink-3" />
           <input
             name="q"
             aria-label={t("mobileSearchProducts")}
             placeholder={t("mobileSearchProducts")}
-            className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3"
+            className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-3 focus:outline-none focus-visible:outline-none"
           />
         </form>
       </div>

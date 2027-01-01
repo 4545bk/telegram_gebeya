@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, Check, ChevronDown, Loader2, MapPin, RotateCcw, Search, Send, SlidersHorizontal, Store, Tag, X } from "lucide-react";
+import { Bell, Check, ChevronDown, Loader2, MapPin, RotateCcw, Search, Send, SlidersHorizontal, Sparkles, Store, Tag, X } from "lucide-react";
 import { encodeAlertStartPayload } from "@/lib/alert-deeplink";
 import { getCityLabel } from "@/lib/cities";
+import type { ConciergeResult } from "@/lib/concierge";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem } from "@/lib/listings";
 import {
@@ -93,12 +94,49 @@ export function CatalogBrowser({
   >("all");
   const [savedSearches, setSavedSearches] = useState<SavedSearchEntry[]>([]);
   const [justSavedSearch, setJustSavedSearch] = useState(false);
+  const [aiFallback, setAiFallback] = useState<ConciergeResult | null>(null);
+  const [aiFallbackLoading, setAiFallbackLoading] = useState(false);
 
   useEffect(() => {
     const sync = () => setSavedSearches(readSavedSearches());
     sync();
     return subscribeSavedSearches(sync);
   }, []);
+
+  // Automatic AI Search activation when normal search returns 0 matches (0ms cost when hits exist!)
+  useEffect(() => {
+    const cleanQ = query.trim();
+    if (items.length > 0 || isFetching || cleanQ.length < 2) {
+      setAiFallback(null);
+      setAiFallbackLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setAiFallbackLoading(true);
+    fetch("/api/ai/concierge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: cleanQ, locale, city: preferredCity }),
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<ConciergeResult>) : null))
+      .then((data) => {
+        if (!controller.signal.aborted && data) {
+          setAiFallback(data);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: keep standard empty state + Telegram alert button
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setAiFallbackLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [items.length, isFetching, query, locale, preferredCity]);
 
   const isFirstRender = useRef(true);
   const prevQueryRef = useRef(initialFilters.q);
@@ -1189,40 +1227,109 @@ export function CatalogBrowser({
           )}
 
           {items.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
-              <p className="font-display text-lg font-semibold text-ink">
-                {t("noMatchesTitle")}
-              </p>
-              <p className="mt-1.5 text-sm text-ink-2">{t("noMatchesBody")}</p>
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                {telegramAlertUrl && (
-                  <a
-                    href={telegramAlertUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
-                  >
-                    <Send className="h-4 w-4" aria-hidden="true" />
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-5 py-8 text-center sm:px-6 sm:py-10">
+                {aiFallbackLoading ? (
+                  <div className="inline-flex items-center gap-2 rounded-full bg-accent-soft px-4 py-2 text-xs font-semibold text-accent">
+                    <Sparkles className="h-4 w-4 animate-pulse" aria-hidden="true" />
                     <span>
                       {locale === "am"
-                        ? `"${query.trim()}" ሲመጣ በቴሌግራም አሳውቀኝ`
-                        : `Alert me on Telegram for "${query.trim()}"`}
+                        ? `ሁሉ ተራ AI "${query.trim()}" ጋር የሚቀራረቡ እቃዎችን በመፈለግ ላይ…`
+                        : `HuluTera AI is searching related Ethiopian shops for "${query.trim()}"…`}
                     </span>
-                  </a>
+                  </div>
+                ) : aiFallback ? (
+                  <div className="mx-auto max-w-2xl text-left">
+                    <div className="flex items-center gap-2 text-xs font-bold text-accent">
+                      <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        {locale === "am" ? "ሁሉ ተራ AI ፍለጋ" : "HuluTera AI Search"}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-ink">
+                      {aiFallback.summary}
+                    </p>
+                    {aiFallback.followUps && aiFallback.followUps.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {aiFallback.followUps.map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => {
+                              setQuery(chip);
+                              setPage(1);
+                            }}
+                            className="inline-flex min-h-9 items-center rounded-full border border-line bg-surface-2 px-3 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+                          >
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <p className="font-display text-lg font-semibold text-ink">
+                      {t("noMatchesTitle")}
+                    </p>
+                    <p className="mt-1.5 text-sm text-ink-2">{t("noMatchesBody")}</p>
+                  </>
                 )}
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors ${
-                    telegramAlertUrl
-                      ? "border border-line bg-surface-2 text-ink hover:border-line-strong"
-                      : "bg-accent text-accent-ink hover:bg-accent-hover"
-                  }`}
-                >
-                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  {t("clearAllFilters")}
-                </button>
+
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                  {telegramAlertUrl && (
+                    <a
+                      href={telegramAlertUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                    >
+                      <Send className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {locale === "am"
+                          ? `"${query.trim()}" ሲመጣ በቴሌግራም አሳውቀኝ`
+                          : `Alert me on Telegram for "${query.trim()}"`}
+                      </span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors ${
+                      telegramAlertUrl
+                        ? "border border-line bg-surface-2 text-ink hover:border-line-strong"
+                        : "bg-accent text-accent-ink hover:bg-accent-hover"
+                    }`}
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    {t("clearAllFilters")}
+                  </button>
+                </div>
               </div>
+
+              {aiFallback && aiFallback.items.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                    <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    <span>
+                      {locale === "am"
+                        ? "በAI የተመረጡ ተቀራራቢ እቃዎች"
+                        : "Closest related picks found by HuluTera AI"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
+                    {aiFallback.items.map((aiItem) => (
+                      <ProductCard
+                        key={aiItem.id}
+                        item={aiItem}
+                        isSold={Boolean(reportedSoldIds[aiItem.id]) || aiItem.status === "sold"}
+                        showShopLink={showShopFilter && !lockedShop}
+                        onQuickZoom={setZoomItem}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div

@@ -248,12 +248,12 @@ export function MobileHome({
 
       {/* Single Pill Search Bar */}
       <form action="/" method="get" className="px-3.5 py-2.5">
-        <div className="flex h-[50px] items-center rounded-full border-2 border-brand bg-surface pl-4 pr-1">
+        <div className="flex h-[50px] items-center rounded-full border-2 border-brand bg-surface pl-4 pr-1 transition-shadow focus-within:ring-2 focus-within:ring-brand/20">
           <input
             name="q"
             aria-label={t("mobileSearchProducts")}
             placeholder={t("mobileSearchPlaceholder")}
-            className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3"
+            className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-3 focus:outline-none focus-visible:outline-none"
           />
           <button
             type="submit"

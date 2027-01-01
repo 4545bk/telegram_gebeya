@@ -21,6 +21,72 @@ export interface ConciergeResult {
   searchUrl: string;
   aiProvider?: AiProviderId | "deterministic";
   followUps?: string[];
+  /** True when exact lexical matches were 0 and AI expanded into related live Ethiopian inventory */
+  relatedFallback?: boolean;
+}
+
+const RELATED_FALLBACK_MAP: Array<{ pattern: RegExp; keywords: string[] }> = [
+  {
+    pattern: /\b(?:oil|oils|olive|argan|castor|coconut|engine\s*oil|essential)\b|ዘይት/i,
+    keywords: ["hair", "serum", "perfume", "cream", "kitchen"],
+  },
+  {
+    pattern: /\b(?:watch|watches|smartwatch|rolex|casio)\b|ሰዓት/i,
+    keywords: ["watch", "apple", "samsung", "fashion", "jewelry"],
+  },
+  {
+    pattern: /\b(?:gift|present|birthday|anniversary|mom|dad|wife|husband)\b|ስጦታ/i,
+    keywords: ["perfume", "bag", "watch", "dress", "cream"],
+  },
+  {
+    pattern: /\b(?:bag|bags|backpack|purse|handbag|suitcase|luggage)\b|ቦርሳ/i,
+    keywords: ["bag", "leather", "fashion", "shoes"],
+  },
+  {
+    pattern: /\b(?:chair|table|desk|bed|sofa|mattress|cabinet|shelf)\b|ወንበር|ጠረጴዛ|አልጋ/i,
+    keywords: ["sofa", "furniture", "home", "decor"],
+  },
+  {
+    pattern: /\b(?:charger|cable|powerbank|adapter|earphone|earbud|headphone)\b|ቻርጀር/i,
+    keywords: ["airpods", "phone", "samsung", "iphone", "speaker"],
+  },
+  {
+    pattern: /\b(?:skin|lotion|soap|shampoo|conditioner|makeup|lipstick|sunscreen)\b|ሳሙና|ክሬም/i,
+    keywords: ["cream", "serum", "perfume", "hair", "beauty"],
+  },
+  {
+    pattern: /\b(?:gym|workout|protein|dumbbell|sport|football|jersey)\b|ስፖርት/i,
+    keywords: ["sneakers", "hoodie", "shoes", "fitness"],
+  },
+];
+
+async function expandRelatedKeywords(prompt: string): Promise<string[]> {
+  const keywords: string[] = [];
+  for (const entry of RELATED_FALLBACK_MAP) {
+    if (entry.pattern.test(prompt)) {
+      keywords.push(...entry.keywords);
+    }
+  }
+
+  if (keywords.length === 0) {
+    const aiKeywords = await generateGroundedText({
+      systemPrompt:
+        "You help an Ethiopian online marketplace find related products when an exact search returns zero items. Reply ONLY with 3 to 5 single English marketplace keywords separated by commas (from phones, laptops, fashion, shoes, cars, furniture, kitchen, perfume, hair, cream, beauty, electronics, home). No sentences or extra text.",
+      userPrompt: `User searched: "${prompt.trim()}"`,
+      maxTokens: 32,
+      temperature: 0.2,
+      timeoutMs: 2500,
+    });
+    if (aiKeywords?.text) {
+      const parsed = aiKeywords.text
+        .split(/[,\n/|]+/)
+        .map((w) => w.replace(/[^a-zA-Z0-9\s-]/g, "").trim().toLowerCase())
+        .filter((w) => w.length >= 2 && w.length <= 24);
+      keywords.push(...parsed);
+    }
+  }
+
+  return Array.from(new Set(keywords)).slice(0, 4);
 }
 
 const STOP_PHRASES = [
@@ -155,6 +221,46 @@ export async function runGebeyaConcierge(
     });
   }
 
+  // Smart AI zero-result expansion: if exact query (e.g. "oil") has 0 hits, search related live inventory
+  let relatedFallback = false;
+  let expandedTerms: string[] = [];
+  if (search.total === 0 && intent.cleanedQuery.length >= 2) {
+    expandedTerms = await expandRelatedKeywords(prompt);
+    if (expandedTerms.length > 0) {
+      const relatedRuns = await Promise.all(
+        expandedTerms.map((term) =>
+          searchCatalog({
+            q: term,
+            city: resolvedCity ?? undefined,
+            minPrice: intent.minPrice ?? undefined,
+            maxPrice: intent.maxPrice ?? undefined,
+            availableOnly: true,
+            sort: "relevance",
+            limit: 3,
+          })
+        )
+      );
+      const merged: CatalogItem[] = [];
+      const seen = new Set<string>();
+      for (const run of relatedRuns) {
+        for (const item of run.items) {
+          if (!seen.has(item.id) && merged.length < 6) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+      }
+      if (merged.length > 0) {
+        relatedFallback = true;
+        search = {
+          ...search,
+          items: merged,
+          total: merged.length,
+        };
+      }
+    }
+  }
+
   const sp = new URLSearchParams();
   if (intent.cleanedQuery) sp.set("q", intent.cleanedQuery);
   if (intent.sector !== "all") sp.set("sector", intent.sector);
@@ -177,8 +283,14 @@ export async function runGebeyaConcierge(
   if (search.total === 0) {
     summary =
       locale === "am"
-        ? `ለ"${prompt.trim()}" አሁን የተመዘገበ ተዛማጅ አልተገኘም። ሌላ ቃል ይሞክሩ ወይም ዋጋውን ያስፋፉ።`
-        : `No live matches found for "${prompt.trim()}" right now. Try broadening your budget or switching keywords.`;
+        ? `ለ"${prompt.trim()}" አሁን የተመዘገበ እቃ አልተገኘም። ሲመጣ በቴሌግራም እንዲነገርዎ ከታች ማንቂያ ያዘጋጁ ወይም ሌላ ቃል ይሞክሩ።`
+        : `No exact listing for "${prompt.trim()}" is indexed right now. Set a free Telegram alert below so we notify you the moment one drops, or try another keyword.`;
+  } else if (relatedFallback) {
+    const topPick = search.items[0];
+    summary =
+      locale === "am"
+        ? `ለ"${prompt.trim()}" ቀጥተኛ እቃ ገና አልተመዘገበም፤ ነገር ግን ተቀራራቢ ${search.items.length} እቃዎችን አግኝቻለሁ (ለምሳሌ "${topPick?.title}" ከ@${topPick?.channel})።`
+        : `No exact "${prompt.trim()}" listing is indexed yet, so HuluTera AI found ${search.items.length} closest related live picks (like "${topPick?.title}" from @${topPick?.channel}).`;
   } else {
     const priceBit =
       minP !== null && maxP !== null
@@ -224,11 +336,17 @@ export async function runGebeyaConcierge(
       systemPrompt: [
         `You are HuluTera AI (ሁሉ ተራ), a warm, sharp Ethiopian shopping advisor helping buyers compare real Telegram shop listings.`,
         `Respond in ${replyLang} in 2–3 concise sentences (max 55 words, plain text, no markdown bullets).`,
+        relatedFallback
+          ? `Be honest that no exact "${prompt.trim()}" post is indexed yet, and highlight the closest related items from LIVE INVENTORY below.`
+          : ``,
         `STRICT INTEGRITY RULE: Only cite titles, @shops, and ETB prices that appear verbatim in the LIVE INVENTORY below. Never invent prices or items.`,
-      ].join(" "),
+      ]
+        .filter(Boolean)
+        .join(" "),
       userPrompt: [
         `Shopper asked: "${prompt.trim()}"`,
         resolvedCity ? `Shopper city: ${resolvedCity}` : "",
+        relatedFallback ? `Related keywords searched: ${expandedTerms.join(", ")}` : "",
         `Total live matches: ${search.total}`,
         `LIVE INVENTORY:\n${inventoryBrief}`,
       ]
@@ -245,6 +363,11 @@ export async function runGebeyaConcierge(
     }
   }
 
+  const followUps =
+    relatedFallback && expandedTerms.length > 0
+      ? expandedTerms.slice(0, 3)
+      : buildConciergeFollowUps(intent, search.items, locale);
+
   return {
     intent,
     summary,
@@ -252,6 +375,7 @@ export async function runGebeyaConcierge(
     totalMatches: search.total,
     searchUrl,
     aiProvider,
-    followUps: buildConciergeFollowUps(intent, search.items, locale),
+    followUps,
+    relatedFallback,
   };
 }

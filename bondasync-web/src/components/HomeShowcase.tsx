@@ -229,7 +229,7 @@ export function HomeShowcase({
               value={heroQuery}
               onChange={(e) => setHeroQuery(e.target.value)}
               placeholder={placeholderByMode[searchMode]}
-              className="min-h-11 min-w-0 flex-1 bg-transparent pl-4 pr-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none sm:pl-5 sm:text-base"
+              className="min-h-11 min-w-0 flex-1 border-0 bg-transparent pl-4 pr-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:outline-none focus-visible:outline-none sm:pl-5 sm:text-base"
             />
             <button
               type="submit"

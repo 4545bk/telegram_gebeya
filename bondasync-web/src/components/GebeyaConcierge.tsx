@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ImageOff, Loader2, Scale, Send, Sparkles, X } from "lucide-react";
 import type { ConciergeResult } from "@/lib/concierge";
 import { recordSearchTasteSignal } from "@/lib/taste";
@@ -28,6 +28,16 @@ export function GebeyaConcierge() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ConciergeResult | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const handleClose = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = setTimeout(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    }, 60);
+    return () => clearTimeout(id);
+  }, [open]);
 
   const ask = useCallback(async (text: string) => {
     const clean = text.trim();
@@ -81,7 +91,7 @@ export function GebeyaConcierge() {
 
       <Dialog
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={handleClose}
         labelledBy="concierge-title"
         size="lg"
       >
@@ -127,12 +137,13 @@ export function GebeyaConcierge() {
               Ask Gebeya AI what you are looking for
             </label>
             <input
+              ref={inputRef}
               id="concierge-input"
               type="text"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder='e.g. "Laptop in Bole under 50k" or "Remote jobs"'
-              className="min-h-12 flex-1 rounded-xl border border-line bg-surface-2 px-4 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:bg-surface"
+              className="min-h-12 flex-1 rounded-xl border border-line bg-surface-2 px-4 text-base text-ink placeholder:text-ink-3 outline-none focus:border-accent focus:bg-surface focus-visible:outline-none sm:text-sm"
             />
             <button
               type="submit"
