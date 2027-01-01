@@ -31,6 +31,13 @@ interface SeoOverviewResponse {
     products: number;
     totalIndexable: number;
   };
+  structuredData?: {
+    richProductEligible: number;
+    priceOnRequestFallback: number;
+    noImageFallback: number;
+    jobFallback: number;
+    richProductPercent: number;
+  };
   recentPings: Array<{
     id: string;
     mode: string;
@@ -292,6 +299,54 @@ export function AdminSeoClient() {
         >
           {pingFeedback.text}
         </div>
+      )}
+
+      {/* Structured Data Eligibility Health (Mission 26) */}
+      {data?.structuredData && (
+        <section
+          aria-label="Google Structured Data health"
+          className="mb-6 rounded-2xl border border-line bg-surface p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-semibold text-ink">
+                Google Rich Product Schema Eligibility
+              </h2>
+              <p className="mt-0.5 text-xs text-ink-2">
+                Only priced visual items emit <code className="rounded bg-surface-2 px-1">Product</code> JSON-LD; price-on-request and jobs emit clean <code className="rounded bg-surface-2 px-1">WebPage</code> + Breadcrumbs so Search Console stays 0 critical errors.
+              </p>
+            </div>
+            <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-bold tabular-nums text-accent">
+              {data.structuredData.richProductPercent}% Rich Product Eligible
+            </span>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-line bg-surface-2 p-3">
+              <p className="text-[11px] text-ink-3">Rich Product JSON-LD</p>
+              <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink">
+                {data.structuredData.richProductEligible.toLocaleString("en-US")}
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface-2 p-3">
+              <p className="text-[11px] text-ink-3">Price-on-Request (WebPage)</p>
+              <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink">
+                {data.structuredData.priceOnRequestFallback.toLocaleString("en-US")}
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface-2 p-3">
+              <p className="text-[11px] text-ink-3">No-Photo Fallback</p>
+              <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink">
+                {data.structuredData.noImageFallback.toLocaleString("en-US")}
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface-2 p-3">
+              <p className="text-[11px] text-ink-3">Jobs / Events (WebPage)</p>
+              <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink">
+                {data.structuredData.jobFallback.toLocaleString("en-US")}
+              </p>
+            </div>
+          </div>
+        </section>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">

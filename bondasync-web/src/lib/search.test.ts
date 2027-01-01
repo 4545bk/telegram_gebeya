@@ -3,6 +3,7 @@ import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { getConfiguredAiProviders } from "./ai-router";
 import { maskAuditIp } from "./admin-audit";
+import { normalizeSearchDemandQuery } from "./analytics";
 import {
   decodeAlertStartPayload,
   encodeAlertStartPayload,
@@ -1085,5 +1086,12 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(maskAuditIp("2001:db8:85a3:0:0:8a2e:370:7334")).toBe("2001:db8:85a3:xxxx");
     expect(maskAuditIp(null)).toBe("unknown");
     expect(maskAuditIp("not-an-ip")).toBe("unknown");
+  });
+
+  it("normalizes buyer search demand queries cleanly for the zero-result goldmine (Mission 22)", () => {
+    expect(normalizeSearchDemandQuery("  iPhone   15 Pro  ")).toBe("iphone 15 pro");
+    expect(normalizeSearchDemandQuery("ጫማ 42")).toBe("ጫማ 42");
+    expect(normalizeSearchDemandQuery("a")).toBeNull();
+    expect(normalizeSearchDemandQuery("https://evil.com/spam")).toBeNull();
   });
 });

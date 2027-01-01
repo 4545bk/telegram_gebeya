@@ -40,6 +40,16 @@ interface AnalyticsResponse {
     city: string;
     events: number;
   }>;
+  topSearches?: Array<{
+    query: string;
+    searches: number;
+    zeroResults: number;
+  }>;
+  zeroResultSearches?: Array<{
+    query: string;
+    searches: number;
+    zeroResults: number;
+  }>;
   growth: {
     pushSubscribers: number;
     telegramAlerts: number;
@@ -284,6 +294,11 @@ export function AdminAnalyticsClient() {
                     <span className="rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent">
                       {shop.telegramClicks} clicks
                     </span>
+                    <span className="text-[11px] font-semibold text-ink-3">
+                      {shop.productViews + shop.shopViews > 0
+                        ? `${Math.round((shop.telegramClicks / (shop.productViews + shop.shopViews)) * 1000) / 10}%`
+                        : "0%"}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -317,6 +332,72 @@ export function AdminAnalyticsClient() {
                   </span>
                   <span className="rounded-full bg-surface-2 px-2.5 py-0.5 font-semibold tabular-nums text-ink">
                     {row.events} events
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Search Demand & Zero-Result Goldmine (Mission 22) */}
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+          <h2 className="font-display text-base font-semibold text-ink">
+            Top 20 Buyer Searches (30d)
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-2">
+            What Ethiopian shoppers are actively typing into HuluTera right now.
+          </p>
+          {!data?.topSearches || data.topSearches.length === 0 ? (
+            <p className="mt-4 text-xs text-ink-3">
+              Search queries appear here automatically as buyers search across web, mobile, and Telegram Mini App.
+            </p>
+          ) : (
+            <div className="mt-3 divide-y divide-line">
+              {data.topSearches.map((row) => (
+                <div
+                  key={row.query}
+                  className="flex items-center justify-between gap-3 py-2 text-xs"
+                >
+                  <span className="truncate font-semibold text-ink">{row.query}</span>
+                  <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                    <span className="rounded-full bg-surface-2 px-2 py-0.5 font-semibold text-ink">
+                      {row.searches}x
+                    </span>
+                    {row.zeroResults > 0 && (
+                      <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[10px] font-bold text-danger">
+                        {row.zeroResults} zero-hit
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+          <h2 className="font-display text-base font-semibold text-ink">
+            Zero-Result Demand Goldmine (Unmet Supply)
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-2">
+            Buyers searched for these items and found 0 results — recruit Telegram channels selling these first!
+          </p>
+          {!data?.zeroResultSearches || data.zeroResultSearches.length === 0 ? (
+            <p className="mt-4 text-xs text-ink-3">
+              Zero-result demand gaps will appear here automatically whenever a buyer searches for something not yet indexed.
+            </p>
+          ) : (
+            <div className="mt-3 divide-y divide-line">
+              {data.zeroResultSearches.map((row) => (
+                <div
+                  key={row.query}
+                  className="flex items-center justify-between gap-3 py-2 text-xs"
+                >
+                  <span className="truncate font-semibold text-ink">{row.query}</span>
+                  <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-danger">
+                    {row.zeroResults} missed searches
                   </span>
                 </div>
               ))}

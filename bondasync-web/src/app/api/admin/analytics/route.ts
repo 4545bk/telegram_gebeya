@@ -76,6 +76,8 @@ export async function GET() {
     telegramClicks: number;
   }> = [];
   let visitorGeo: Array<{ country: string; city: string; events: number }> = [];
+  let topSearches: Array<{ query: string; searches: number; zeroResults: number }> = [];
+  let zeroResultSearches: Array<{ query: string; searches: number; zeroResults: number }> = [];
   let growth = {
     pushSubscribers: 0,
     telegramAlerts: 0,
@@ -92,6 +94,8 @@ export async function GET() {
       alertCount,
       offerCount,
       reportCount,
+      topSearchRows,
+      zeroSearchRows,
     ] = await Promise.all([
       db
         .collection<{
@@ -144,6 +148,36 @@ export async function GET() {
       db.collection("user_alerts").countDocuments({}),
       db.collection("offers").countDocuments({}),
       db.collection("scam_reports").countDocuments({ status: { $ne: "dismissed" } }),
+      db
+        .collection("search_demand_daily")
+        .aggregate<{ _id: string; searches: number; zeroResults: number }>([
+          { $match: { date: { $gte: start30 } } },
+          {
+            $group: {
+              _id: "$query",
+              searches: { $sum: { $ifNull: ["$searches", 0] } },
+              zeroResults: { $sum: { $ifNull: ["$zeroResults", 0] } },
+            },
+          },
+          { $sort: { searches: -1 } },
+          { $limit: 20 },
+        ])
+        .toArray(),
+      db
+        .collection("search_demand_daily")
+        .aggregate<{ _id: string; searches: number; zeroResults: number }>([
+          { $match: { date: { $gte: start30 }, zeroResults: { $gt: 0 } } },
+          {
+            $group: {
+              _id: "$query",
+              searches: { $sum: { $ifNull: ["$searches", 0] } },
+              zeroResults: { $sum: { $ifNull: ["$zeroResults", 0] } },
+            },
+          },
+          { $sort: { zeroResults: -1, searches: -1 } },
+          { $limit: 20 },
+        ])
+        .toArray(),
     ]);
 
     for (const row of dailyRows) {
@@ -180,6 +214,18 @@ export async function GET() {
       totalOffers: offerCount,
       openReports: reportCount,
     };
+
+    topSearches = topSearchRows.map((r) => ({
+      query: r._id,
+      searches: r.searches,
+      zeroResults: r.zeroResults,
+    }));
+
+    zeroResultSearches = zeroSearchRows.map((r) => ({
+      query: r._id,
+      searches: r.searches,
+      zeroResults: r.zeroResults,
+    }));
   }
 
   const totalViews30 = totalShopViews30 + totalProductViews30;
@@ -197,6 +243,8 @@ export async function GET() {
     dailySeries: Array.from(dailyMap.values()),
     topShops,
     visitorGeo,
+    topSearches,
+    zeroResultSearches,
     growth,
     catalog: {
       totalShops: shops.length,

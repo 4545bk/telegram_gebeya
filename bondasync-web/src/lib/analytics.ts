@@ -376,3 +376,43 @@ export async function getGlobalAnalyticsSummary(days = 7): Promise<{
       { shopViews: 0, productViews: 0, telegramClicks: 0 }
     );
 }
+
+/**
+ * Mission 22: Aggregates normalized buyer search queries and zero-result gaps
+ * per Addis Ababa day into `search_demand_daily` (fire-and-forget, zero user latency).
+ */
+export function normalizeSearchDemandQuery(raw: string): string | null {
+  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  if (cleaned.length < 2 || cleaned.length > 64) return null;
+  if (/^https?:\/\//i.test(cleaned)) return null;
+  return cleaned;
+}
+
+export async function recordSearchDemand(input: {
+  query: string;
+  resultCount: number;
+}): Promise<void> {
+  const normalized = normalizeSearchDemandQuery(input.query);
+  if (!normalized) return;
+
+  try {
+    const db = await getMongoDb();
+    if (!db) return;
+
+    const dateKey = getAddisDateKey();
+    const now = new Date();
+    const isZero = input.resultCount <= 0 ? 1 : 0;
+
+    await db.collection("search_demand_daily").updateOne(
+      { date: dateKey, query: normalized },
+      {
+        $inc: { searches: 1, zeroResults: isZero },
+        $set: { lastResultCount: input.resultCount, updatedAt: now },
+        $setOnInsert: { date: dateKey, query: normalized, createdAt: now },
+      },
+      { upsert: true }
+    );
+  } catch {
+    // Non-fatal telemetry
+  }
+}

@@ -32,6 +32,31 @@ export async function GET() {
   const totalIndexable =
     5 + ETHIOPIAN_CITIES.length + categoryCount + shops.length + indexedProducts;
 
+  // Mission 26: Google Merchant / Product Snippets Schema Eligibility Audit
+  let richProductEligible = 0;
+  let priceOnRequestFallback = 0;
+  let noImageFallback = 0;
+  let jobFallback = 0;
+  for (const item of items) {
+    const sec = item.postType ?? "product";
+    if (sec === "job" || sec === "opportunity" || sec === "education" || sec === "event") {
+      jobFallback += 1;
+      continue;
+    }
+    const hasHttpsImage = item.images.some((u) => /^https?:\/\//i.test(u));
+    const hasPrice = typeof item.priceETB === "number" && Number.isFinite(item.priceETB) && item.priceETB > 0;
+    if (!hasHttpsImage) {
+      noImageFallback += 1;
+    } else if (!hasPrice) {
+      priceOnRequestFallback += 1;
+    } else {
+      richProductEligible += 1;
+    }
+  }
+  const commercialTotal = richProductEligible + priceOnRequestFallback + noImageFallback;
+  const richProductPercent =
+    commercialTotal > 0 ? Math.round((richProductEligible / commercialTotal) * 100) : 0;
+
   let recentPings: Array<{
     id: string;
     mode: string;
@@ -80,6 +105,13 @@ export async function GET() {
       shops: shops.length,
       products: indexedProducts,
       totalIndexable,
+    },
+    structuredData: {
+      richProductEligible,
+      priceOnRequestFallback,
+      noImageFallback,
+      jobFallback,
+      richProductPercent,
     },
     recentPings,
   });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordSearchDemand } from "@/lib/analytics";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -27,8 +28,11 @@ export async function GET(request: Request) {
         ? (rawSort as SortMode)
         : undefined;
 
+    const rawQuery = searchParams.get("q") ?? undefined;
+    const parsedPage = parseOptionalNumber(searchParams.get("page"));
+
     const result = await searchCatalog({
-      q: searchParams.get("q") ?? undefined,
+      q: rawQuery,
       sector: searchParams.get("sector") ?? undefined,
       mode: searchParams.get("mode") ?? undefined,
       category: searchParams.get("category") ?? undefined,
@@ -45,10 +49,14 @@ export async function GET(request: Request) {
         searchParams.get("available") === "1" ||
         searchParams.get("availableOnly") === "true",
       sort,
-      page: parseOptionalNumber(searchParams.get("page")),
+      page: parsedPage,
       cursor: parseOptionalNumber(searchParams.get("cursor")),
       limit: parseOptionalNumber(searchParams.get("limit")),
     });
+
+    if (rawQuery && (!parsedPage || parsedPage === 1)) {
+      void recordSearchDemand({ query: rawQuery, resultCount: result.total });
+    }
 
     const elapsedMs = Date.now() - startedAt;
     return NextResponse.json(result, {
