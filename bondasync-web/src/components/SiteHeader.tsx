@@ -90,7 +90,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
 
             {/* Swipeable horizontal rail on mobile (< 768px) so City, Language, Push, Saved & Merchant Portal are all reachable; untouched on desktop (>= 768px) */}
             <div className="relative min-w-0 flex-1 md:flex-none">
-              <div className="no-scrollbar flex touch-pan-x items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain py-1 pr-4 text-xs font-medium md:justify-end md:gap-2.5 md:overflow-visible md:py-0 md:pr-0">
+              <div className="no-scrollbar flex items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain py-1 pr-4 text-xs font-medium md:justify-end md:gap-2.5 md:overflow-visible md:py-0 md:pr-0">
                 {/* Interactive All-Ethiopia City Switcher */}
                 <div ref={cityMenuRef} className="relative shrink-0">
                   <button

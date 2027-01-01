@@ -22,7 +22,7 @@ export function ProductGallery({
 
   if (images.length === 0) {
     return (
-      <div className="flex aspect-[3/4] w-full items-center justify-center bg-surface-2 text-xs text-ink-3">
+      <div className="flex aspect-square max-h-[380px] w-full items-center justify-center bg-surface-2 text-xs text-ink-3">
         {locale === "am" ? "ምስል የለም" : "No photo"}
       </div>
     );
@@ -31,7 +31,7 @@ export function ProductGallery({
   return (
     <div>
       <div
-        className="flex touch-pan-x snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={(e) => {
           const el = e.currentTarget;
           if (el.clientWidth > 0) {
@@ -45,7 +45,7 @@ export function ProductGallery({
             type="button"
             onClick={() => onImageTap?.(i)}
             aria-label={`${title}, photo ${i + 1} of ${images.length}`}
-            className="relative aspect-[3/4] w-full shrink-0 snap-center snap-always bg-surface-2"
+            className="relative aspect-square max-h-[380px] w-full shrink-0 snap-center snap-always bg-surface-2"
           >
             <Image
               src={src}
@@ -67,7 +67,7 @@ export function ProductGallery({
         ))}
       </div>
       {images.length > 1 && (
-        <div className="flex justify-center gap-3 py-3" aria-hidden="true">
+        <div className="flex justify-center gap-2.5 py-2.5" aria-hidden="true">
           {images.map((src, i) => (
             <span
               key={`${src}-${i}`}
