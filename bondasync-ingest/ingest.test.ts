@@ -9,6 +9,9 @@ import {
 import {
   classifyDiscoveredChannel,
   extractCandidateHandlesFromText,
+  extractForwardedHandlesFromHtml,
+  hasEthiopianMarketSignal,
+  shouldAutoPromoteDiscoveredChannel,
 } from "./discover";
 import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
 import {
@@ -315,5 +318,53 @@ describe("Phase 1: 10x Gemini Batching, Title Polish & Integrity Guards", () => 
     expect(guarded.status).toBe("sold");
     expect(guarded.title).toBe("Dell XPS 13");
     expect(quantizeEmbedding([3, 4, 0], 3)).toEqual([0.6, 0.8, 0]);
+  });
+
+  it("mines forwarded Telegram channels and applies strict Ethiopian quality gates before auto-promotion (Stage 1)", () => {
+    const html = `
+      <div class="tgme_widget_message">
+        <a class="tgme_widget_message_forwarded_from_name" href="https://t.me/AddisFurnitureHub/42">Addis Furniture</a>
+        <a class="tgme_widget_message_forwarded_from_name" href="https://t.me/helper_bot/1">Bot</a>
+      </div>
+    `;
+    const forwarded = extractForwardedHandlesFromHtml(html);
+    expect(forwarded).toEqual(["addisfurniturehub"]);
+
+    expect(hasEthiopianMarketSignal("Sofa in Bole 45,000 ETB 0911223344")).toBe(true);
+    expect(hasEthiopianMarketSignal("አዲስ ጫማ 3500 ብር")).toBe(true);
+    expect(hasEthiopianMarketSignal("Random US newsletter without local context")).toBe(false);
+
+    const strongShop = {
+      channel: "addisfurniturehub",
+      name: "Addis Furniture Hub",
+      bio: "Sofas & beds in Bole",
+      subscribersRaw: "4.2K",
+      sector: "product" as const,
+      qualityScore: 86,
+      totalPosts: 14,
+      photoPosts: 12,
+      commercePosts: 12,
+      commerceScore: 86,
+      discoveredFrom: ["sofacoverss"],
+      discoveredAt: "2027-01-01T00:00:00.000Z",
+    };
+    expect(
+      shouldAutoPromoteDiscoveredChannel({ candidate: strongShop, ethiopianSignal: true })
+    ).toBe(true);
+    expect(
+      shouldAutoPromoteDiscoveredChannel({ candidate: strongShop, ethiopianSignal: false })
+    ).toBe(false);
+    expect(
+      shouldAutoPromoteDiscoveredChannel({
+        candidate: { ...strongShop, qualityScore: 68 },
+        ethiopianSignal: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldAutoPromoteDiscoveredChannel({
+        candidate: { ...strongShop, photoPosts: 3 },
+        ethiopianSignal: true,
+      })
+    ).toBe(false);
   });
 });

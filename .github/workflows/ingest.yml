@@ -2,8 +2,10 @@ name: Telegram Gebeya Auto-Sync
 
 on:
   schedule:
-    # Incremental sync every 30 minutes across all active Ethiopian channels
-    - cron: "*/30 * * * *"
+    # Stage 1 Autonomous Growth: every 15 minutes (top-of-hour = Full Sync, :15/:30/:45 = Fast Hot-Tier Sync)
+    - cron: "*/15 * * * *"
+    # Daily Autonomous Snowball Discovery at 5 AM Addis time (UTC+3): mines forwarded & mentioned channels + auto-promotes high-trust shops
+    - cron: "0 2 * * *"
     # Zero-AI SOLD / price-edit re-poll + 90-day archive at 6 AM & 6 PM Addis time (UTC+3)
     - cron: "0 3,15 * * *"
     # Daily Ethiopia Deals Telegram channel auto-broadcast at 11 AM Addis time (UTC+3)
@@ -17,9 +19,11 @@ on:
         type: choice
         options:
           - sync
+          - hot-sync
           - repoll-sold
           - backfill
           - discover
+          - discover-promote
 
 concurrency:
   group: telegram-gebeya-ingest
@@ -88,6 +92,15 @@ jobs:
             MODE="${{ github.event.inputs.mode }}"
           elif [ "${{ github.event.schedule }}" = "0 3,15 * * *" ]; then
             MODE="repoll-sold"
+          elif [ "${{ github.event.schedule }}" = "0 2 * * *" ]; then
+            MODE="discover-promote"
+          elif [ "${{ github.event.schedule }}" = "*/15 * * * *" ]; then
+            MINUTE=$((10#$(date -u +%M)))
+            if [ "$MINUTE" -lt 15 ]; then
+              MODE="sync"
+            else
+              MODE="hot-sync"
+            fi
           else
             MODE="sync"
           fi
@@ -97,11 +110,17 @@ jobs:
             repoll-sold)
               bun run index.ts --repoll-sold
               ;;
+            hot-sync)
+              bun run index.ts --tier=hot --concurrency=5
+              ;;
             backfill)
               bun run index.ts --concurrency=5 --backfill=2
               ;;
             discover)
-              bun run discover.ts --limit=30
+              bun run discover.ts --limit=35
+              ;;
+            discover-promote)
+              bun run discover.ts --limit=40 --auto-promote --max-promote=8
               ;;
             *)
               bun run index.ts --concurrency=5

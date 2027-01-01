@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as cheerio from "cheerio";
 import { DEFAULT_CHANNELS } from "./channels";
-import { initMongoStore } from "./db";
+import { initMongoStore, promoteDiscoveredShop } from "./db";
 import { normalizeHandle } from "./index";
 
 const USER_AGENT =
@@ -221,6 +221,46 @@ export function classifyDiscoveredChannel(input: {
   };
 }
 
+const ETHIOPIAN_SIGNAL_REGEX =
+  /[\u1200-\u137F]|\b(?:ethio|ethiopia|ethiopian|addis|ababa|bole|merkato|megenagna|piassa|sarbet|cmc|ayat|kazanchis|hawassa|adama|nazret|bahir\s*dar|dire\s*dawa|mekelle|gondar|jimma|harar|birr|etb|telebirr|cbe|bonda|habesha)\b|(?:\+251|0[79]\d{8})/i;
+
+export function hasEthiopianMarketSignal(text: string): boolean {
+  return ETHIOPIAN_SIGNAL_REGEX.test(text);
+}
+
+export function extractForwardedHandlesFromHtml(html: string): string[] {
+  const found = new Set<string>();
+  const $ = cheerio.load(html);
+  $(
+    "a.tgme_widget_message_forwarded_from_name[href], a.tgme_widget_message_via_bot[href]"
+  ).each((_, el) => {
+    const href = $(el).attr("href") ?? "";
+    const match = href.match(/t\.me\/(?:s\/)?([a-z0-9_]{4,48})/i);
+    if (!match?.[1]) return;
+    const h = normalizeHandle(match[1]);
+    if (isPlausibleChannelHandle(h)) found.add(h);
+  });
+  return Array.from(found);
+}
+
+export function shouldAutoPromoteDiscoveredChannel(input: {
+  candidate: DiscoveredChannelCandidate;
+  ethiopianSignal: boolean;
+}): boolean {
+  const { candidate, ethiopianSignal } = input;
+  if (candidate.qualityScore < 75) return false;
+
+  const isVisualSector =
+    candidate.sector === "product" || candidate.sector === "real_estate";
+  if (isVisualSector && candidate.photoPosts < 5) return false;
+  if (!isVisualSector && candidate.totalPosts < 8) return false;
+
+  // Require either clear Ethiopian market signal (ETB/Amharic/Addis/+251) or >=2 independent verified referrer shops
+  if (!ethiopianSignal && candidate.discoveredFrom.length < 2) return false;
+
+  return true;
+}
+
 export function extractCandidateHandlesFromText(text: string): string[] {
   const found = new Set<string>();
   const urlMatches = text.matchAll(/(?:https?:\/\/)?(?:www\.)?t\.me\/(?:s\/)?([a-z0-9_]{4,48})/gi);
@@ -249,7 +289,11 @@ function isPlausibleChannelHandle(handle: string): boolean {
 async function probePublicChannel(
   channel: string,
   discoveredFrom: string[]
-): Promise<DiscoveredChannelCandidate | null> {
+): Promise<{
+  candidate: DiscoveredChannelCandidate;
+  ethiopianSignal: boolean;
+  forwardedHandles: string[];
+} | null> {
   const res = await fetch(`https://t.me/s/${channel}`, {
     redirect: "manual",
     headers: { "User-Agent": USER_AGENT },
@@ -293,20 +337,60 @@ async function probePublicChannel(
     return null;
   }
 
+  const signalBlob = `${channel} ${name} ${bio ?? ""} ${captions.slice(0, 10).join(" ")}`;
+  const ethiopianSignal = hasEthiopianMarketSignal(signalBlob);
+  const forwardedHandles = extractForwardedHandlesFromHtml(html);
+
   return {
-    channel,
-    name,
-    bio,
-    subscribersRaw,
-    sector: classified.sector,
-    qualityScore: classified.qualityScore,
-    totalPosts,
-    photoPosts,
-    commercePosts: classified.relevantPosts,
-    commerceScore: classified.qualityScore,
-    discoveredFrom: discoveredFrom.slice(0, 5),
-    discoveredAt: new Date().toISOString(),
+    candidate: {
+      channel,
+      name,
+      bio,
+      subscribersRaw,
+      sector: classified.sector,
+      qualityScore: classified.qualityScore,
+      totalPosts,
+      photoPosts,
+      commercePosts: classified.relevantPosts,
+      commerceScore: classified.qualityScore,
+      discoveredFrom: discoveredFrom.slice(0, 5),
+      discoveredAt: new Date().toISOString(),
+    },
+    ethiopianSignal,
+    forwardedHandles,
   };
+}
+
+async function mineForwardedFromSeedChannels(
+  seedChannels: string[],
+  known: Set<string>,
+  addCandidate: (sourceChannel: string, handle: string) => void
+): Promise<void> {
+  // Sample up to 16 rotating channels per run to discover forwarded sister/partner stores cheaply
+  const dayOffset = Math.floor(Date.now() / (24 * 60 * 60 * 1000)) % Math.max(1, seedChannels.length);
+  const sample: string[] = [];
+  for (let i = 0; i < Math.min(16, seedChannels.length); i += 1) {
+    sample.push(seedChannels[(dayOffset + i * 7) % seedChannels.length]!);
+  }
+
+  for (const source of sample) {
+    try {
+      const res = await fetch(`https://t.me/s/${source}`, {
+        redirect: "manual",
+        headers: { "User-Agent": USER_AGENT },
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      for (const h of extractForwardedHandlesFromHtml(html)) {
+        if (!known.has(h) && h !== source) {
+          addCandidate(source, h);
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+    await Bun.sleep(150);
+  }
 }
 
 async function main() {
@@ -314,18 +398,27 @@ async function main() {
   const maxProbes = limitArg
     ? Math.max(5, Math.min(100, Number.parseInt(limitArg.slice(8), 10) || 25))
     : 25;
+  const autoPromote = process.argv.includes("--auto-promote");
+  const maxPromoteArg = process.argv.find((a) => a.startsWith("--max-promote="));
+  const maxPromote = maxPromoteArg
+    ? Math.max(1, Math.min(20, Number.parseInt(maxPromoteArg.slice(14), 10) || 8))
+    : 8;
 
   const mongo = await initMongoStore();
   const known = new Set(DEFAULT_CHANNELS.map(normalizeHandle));
   const candidateSources = new Map<string, Set<string>>();
 
+  const addCandidate = (sourceChannel: string, handle: string) => {
+    if (known.has(handle) || handle === sourceChannel) return;
+    const set = candidateSources.get(handle) ?? new Set<string>();
+    set.add(sourceChannel);
+    candidateSources.set(handle, set);
+  };
+
   const collect = (sourceChannel: string, text: string | null | undefined) => {
     if (!text) return;
     for (const handle of extractCandidateHandlesFromText(text)) {
-      if (known.has(handle) || handle === sourceChannel) continue;
-      const set = candidateSources.get(handle) ?? new Set<string>();
-      set.add(sourceChannel);
-      candidateSources.set(handle, set);
+      addCandidate(sourceChannel, handle);
     }
   };
 
@@ -337,6 +430,7 @@ async function main() {
           .toArray(),
         mongo.products
           .find({}, { projection: { channel: 1, rawCaption: 1 } })
+          .sort({ postedAt: -1 })
           .limit(2000)
           .toArray(),
       ]);
@@ -354,27 +448,53 @@ async function main() {
       }
     }
 
+    // Also mine forwarded sister channels from a rotating sample of active shops
+    await mineForwardedFromSeedChannels(Array.from(known), known, addCandidate);
+
     const toProbe = Array.from(candidateSources.entries())
       .sort((a, b) => b[1].size - a[1].size)
       .slice(0, maxProbes);
 
     console.log(
-      `[discover] Found ${candidateSources.size} referenced handle(s); probing top ${toProbe.length}...`
+      `[discover] Found ${candidateSources.size} referenced/forwarded handle(s); probing top ${toProbe.length}${autoPromote ? ` (auto-promote ON, cap=${maxPromote})` : ""}...`
     );
 
     const verified: DiscoveredChannelCandidate[] = [];
+    let promotedCount = 0;
+
     for (const [handle, sources] of toProbe) {
       try {
-        const result = await probePublicChannel(handle, Array.from(sources));
-        if (result) {
-          verified.push(result);
+        const probed = await probePublicChannel(handle, Array.from(sources));
+        if (probed) {
+          const { candidate, ethiopianSignal } = probed;
+          verified.push(candidate);
+          let promoted = false;
+          if (
+            autoPromote &&
+            mongo &&
+            promotedCount < maxPromote &&
+            shouldAutoPromoteDiscoveredChannel({ candidate, ethiopianSignal })
+          ) {
+            promoted = await promoteDiscoveredShop(mongo, {
+              channel: candidate.channel,
+              name: candidate.name,
+              bio: candidate.bio,
+            });
+            if (promoted) promotedCount += 1;
+          }
           console.log(
-            `  [+] @${result.channel} [${result.sector}] (${result.name}) | quality=${result.qualityScore}% (${result.commercePosts}/${result.totalPosts}) | subs=${result.subscribersRaw ?? "?"}`
+            `  [${promoted ? "AUTO-PROMOTED" : "+"}] @${candidate.channel} [${candidate.sector}] (${candidate.name}) | quality=${candidate.qualityScore}% (${candidate.commercePosts}/${candidate.totalPosts}) | ethio=${ethiopianSignal ? "yes" : "no"} | subs=${candidate.subscribersRaw ?? "?"}`
           );
           if (mongo) {
             await mongo.db.collection("discovered_channels").updateOne(
-              { channel: result.channel },
-              { $set: result },
+              { channel: candidate.channel },
+              {
+                $set: {
+                  ...candidate,
+                  ethiopianSignal,
+                  ...(promoted ? { autoPromotedAt: new Date().toISOString() } : {}),
+                },
+              },
               { upsert: true }
             );
           }
@@ -389,7 +509,7 @@ async function main() {
     await mkdir(dirname(outPath), { recursive: true });
     await Bun.write(outPath, JSON.stringify(verified, null, 2));
     console.log(
-      `[discover] Done. Verified ${verified.length} multi-sector Ethiopian channel(s) -> ${outPath}`
+      `[discover] Done. Verified ${verified.length} channel(s), auto-promoted ${promotedCount} into live shops -> ${outPath}`
     );
   } finally {
     if (mongo) await mongo.close();

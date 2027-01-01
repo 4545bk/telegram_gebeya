@@ -109,7 +109,10 @@ export async function initMongoStore(): Promise<MongoStore | null> {
   if (!uri) return null;
 
   const dbName = process.env.MONGODB_DB?.trim() || "bondasync";
-  const client = new MongoClient(uri);
+  const client = new MongoClient(uri, {
+    compressors: ["zlib"],
+    maxPoolSize: 10,
+  });
   await client.connect();
 
   const db = client.db(dbName);
@@ -123,6 +126,10 @@ export async function initMongoStore(): Promise<MongoStore | null> {
     shops.createIndex({ isActive: 1, backoffUntil: 1 }),
     shops.createIndex({ isActive: 1, syncTier: 1 }),
     products.createIndex({ channel: 1, messageId: 1 }, { unique: true }),
+    products.createIndex({ archived: 1, isProduct: 1, postedAt: -1, messageId: -1 }),
+    products.createIndex({ channel: 1, archived: 1, isProduct: 1, postedAt: -1, messageId: -1 }),
+    products.createIndex({ category: 1, archived: 1, isProduct: 1, postedAt: -1, messageId: -1 }),
+    products.createIndex({ category: 1, status: 1, priceETB: 1 }),
     products.createIndex({ shopId: 1, postedAt: -1 }),
     products.createIndex({ status: 1, postedAt: -1 }),
     products.createIndex({ priceETB: 1 }),
@@ -385,6 +392,50 @@ export async function getActiveShopHandles(
     .find(query, { projection: { telegramHandle: 1 } })
     .toArray();
   return docs.map((d) => d.telegramHandle.toLowerCase());
+}
+
+/**
+ * Safely auto-promotes a newly verified high-trust Ethiopian channel into `shops`.
+ * Uses `$setOnInsert` ONLY so it NEVER overrides or re-activates a shop an admin intentionally disabled.
+ */
+export async function promoteDiscoveredShop(
+  store: MongoStore,
+  input: {
+    channel: string;
+    name: string;
+    bio: string | null;
+  }
+): Promise<boolean> {
+  const handle = input.channel.trim().toLowerCase();
+  if (!handle) return false;
+  const now = new Date();
+  const res = await store.shops.updateOne(
+    { telegramHandle: handle },
+    {
+      $setOnInsert: {
+        slug: handle,
+        telegramHandle: handle,
+        name: input.name || `@${handle}`,
+        bio: input.bio,
+        phone: null,
+        location: null,
+        syncMode: "preview",
+        // Starts as "hot" so the very next 15-min sync pulls its listings,
+        // after which index.ts automatically adjusts its real hot/warm/cold velocity tier.
+        syncTier: "hot",
+        lastMessageId: null,
+        claimed: false,
+        isActive: true,
+        healthStatus: "healthy",
+        consecutiveFailures: 0,
+        lastError: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    },
+    { upsert: true }
+  );
+  return res.upsertedCount > 0;
 }
 
 export async function archiveStaleSoldProducts(
