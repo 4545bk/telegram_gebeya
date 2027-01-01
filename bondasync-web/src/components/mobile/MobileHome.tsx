@@ -265,7 +265,7 @@ export function MobileHome({
           <Link
             key={href}
             href={href}
-            className="flex min-w-0 flex-col items-center gap-1 text-center text-xs font-semibold text-ink"
+            className="flex min-w-0 flex-col items-center gap-1 text-center text-[11px] font-semibold tracking-tight text-ink"
           >
             <span className="flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-brand">
               <Icon size={23} aria-hidden="true" />

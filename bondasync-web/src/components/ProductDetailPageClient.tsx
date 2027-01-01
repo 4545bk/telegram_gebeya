@@ -385,11 +385,11 @@ export function ProductDetailPageClient({
       >
         {/* ================= MOBILE PRODUCT LAYOUT (< 768px) ================= */}
         <div className="md:hidden">
-          {/* Sticky Section Tabs — appear after scrolling past the photos */}
+          {/* Sticky Section Tabs — appear cleanly below fixed mobile header after scrolling past photos */}
           {showSectionTabs && (
             <nav
               aria-label="Product sections"
-              className="sticky top-[var(--safe-top)] z-20 -mx-3 grid grid-cols-3 border-b border-line bg-surface"
+              className="sticky top-[calc(3.75rem+var(--safe-top))] z-20 -mx-3 grid grid-cols-3 border-b border-line bg-surface sm:top-[calc(68px+var(--safe-top))]"
             >
               {(
                 [
