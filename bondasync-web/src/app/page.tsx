@@ -8,7 +8,7 @@ import { RetryButton } from "@/components/RetryButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { buildMobileCategoryStats } from "@/lib/categories";
-import { rankPersonalizedFeed } from "@/lib/feed";
+import { isNonShoppingItem, rankPersonalizedFeed } from "@/lib/feed";
 import {
   loadCatalog,
   stripClientItem,
@@ -50,9 +50,7 @@ function selectFreshDrops(items: CatalogItem[], maxCount = 12): CatalogItem[] {
     (item) =>
       item.status === "available" &&
       item.images.length > 0 &&
-      item.postType !== "job" &&
-      item.postType !== "opportunity" &&
-      item.postType !== "education"
+      !isNonShoppingItem(item)
   );
   const picked: CatalogItem[] = [];
   const pickedIds = new Set<string>();
@@ -272,6 +270,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           (item) =>
             item.status === "available" &&
             item.images.length > 0 &&
+            !isNonShoppingItem(item) &&
             typeof item.priceDropPercent === "number" &&
             item.priceDropPercent >= 3
         )

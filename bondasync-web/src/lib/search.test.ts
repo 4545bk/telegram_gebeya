@@ -41,7 +41,7 @@ import {
   normalizeAndQuantizeEmbedding,
   scoreVectorSimilarity,
 } from "./embeddings";
-import { computeCentroidVector, rankPersonalizedFeed } from "./feed";
+import { computeCentroidVector, isNonShoppingItem, rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
 import {
   createMerchantMagicToken,
@@ -1025,5 +1025,56 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
       3
     );
     expect(ranked[0]?.item.id).toBe("v-match");
+  });
+
+  it("blocks job/vacancy/event channels like @effoyjobs from visual shopping feeds even if mistagged as product (Mission 6)", () => {
+    const jobLeak = makeItem({
+      id: "leak-1",
+      channel: "effoyjobs",
+      postType: "product",
+      title: "Bright Paints Vacancy Announcement",
+      priceETB: null,
+      images: ["https://cdn.hulutera.com/brightpaints.webp"],
+    });
+    const eventLeak = makeItem({
+      id: "leak-2",
+      channel: "eventsethiopia",
+      postType: "product",
+      title: "Weekend Event Poster",
+      images: ["https://cdn.hulutera.com/event.webp"],
+    });
+    const realShoes = makeItem({
+      id: "shop-ok-1",
+      channel: "geze205",
+      postType: "product",
+      category: "shoes",
+      title: "Nike Air Force 1 White",
+      priceETB: 4500,
+    });
+    const realFurniture = makeItem({
+      id: "shop-ok-2",
+      channel: "artisticfurniture13",
+      postType: "product",
+      category: "furniture",
+      title: "Modern L-Shape Sofa",
+      priceETB: 68000,
+    });
+
+    expect(isNonShoppingItem(jobLeak)).toBe(true);
+    expect(isNonShoppingItem(eventLeak)).toBe(true);
+    expect(isNonShoppingItem(realShoes)).toBe(false);
+    expect(isNonShoppingItem(realFurniture)).toBe(false);
+
+    const feed = rankPersonalizedFeed(
+      [jobLeak, eventLeak, realShoes, realFurniture],
+      {},
+      "for_you",
+      6
+    );
+    const ids = feed.map((entry) => entry.item.id);
+    expect(ids).toContain("shop-ok-1");
+    expect(ids).toContain("shop-ok-2");
+    expect(ids).not.toContain("leak-1");
+    expect(ids).not.toContain("leak-2");
   });
 });

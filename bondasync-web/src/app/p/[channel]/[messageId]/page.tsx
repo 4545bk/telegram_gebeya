@@ -39,7 +39,7 @@ export async function generateMetadata({
     item.status === "sold" ? "Sold" : "Available",
   ].filter(Boolean);
   const description = `${detailBits.join(" · ")} from @${item.channel} on HuluTera.`;
-  const ogImage = item.images[0];
+  const ogImage = item.images[0] || `${CANONICAL_SITE_URL}/opengraph-image`;
   const canonicalUrl = `${CANONICAL_SITE_URL}/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
 
   return {
@@ -52,14 +52,24 @@ export async function generateMetadata({
       title,
       description,
       url: canonicalUrl,
+      siteName: "HuluTera (ሁሉ ተራ)",
+      locale: "en_US",
+      alternateLocale: ["am_ET"],
       type: "website",
-      ...(ogImage ? { images: [{ url: ogImage, alt: item.title }] } : {}),
+      images: [
+        {
+          url: ogImage,
+          width: 1200,
+          height: 630,
+          alt: item.title,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      ...(ogImage ? { images: [ogImage] } : {}),
+      images: [ogImage],
     },
   };
 }

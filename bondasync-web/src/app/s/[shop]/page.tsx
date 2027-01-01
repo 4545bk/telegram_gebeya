@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, MapPin, Megaphone, Phone, ShieldCheck, Truck, Zap } from "lucide-react";
+import { ArrowLeft, Clock, ExternalLink, MapPin, Megaphone, Phone, ShieldCheck, Truck, Zap } from "lucide-react";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import { formatRecencyLabel } from "@/components/categories";
@@ -13,6 +13,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getShopInsights } from "@/lib/analytics";
 import { loadCatalog } from "@/lib/listings";
+import { CANONICAL_SITE_URL } from "@/lib/product-schema";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -54,21 +55,39 @@ export async function generateMetadata({
       : "";
   const title = `@${summary.channel} — Shop on HuluTera`;
   const description = `Browse ${summary.availableCount} available items from @${summary.channel}${priceRange}. Filter by price, category, and size on HuluTera.`;
+  const canonicalUrl = `${CANONICAL_SITE_URL}/s/${encodeURIComponent(summary.channel)}`;
+  const ogImage =
+    summary.previewImage ||
+    `${CANONICAL_SITE_URL}/s/${encodeURIComponent(summary.channel)}/opengraph-image`;
 
   return {
     title,
     description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
     openGraph: {
       title,
       description,
+      url: canonicalUrl,
+      siteName: "HuluTera (ሁሉ ተራ)",
+      locale: "en_US",
+      alternateLocale: ["am_ET"],
       type: "website",
-      ...(summary.previewImage ? { images: [{ url: summary.previewImage }] } : {}),
+      images: [
+        {
+          url: ogImage,
+          width: 1200,
+          height: 630,
+          alt: `${summary.name} (@${summary.channel}) on HuluTera`,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      ...(summary.previewImage ? { images: [summary.previewImage] } : {}),
+      images: [ogImage],
     },
   };
 }
@@ -285,7 +304,31 @@ export default async function ShopStorefrontPage({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Mobile TikTok-Bio Quick Action Strip (< 768px) */}
+            <div className="flex flex-wrap items-center gap-2 md:hidden">
+              <a
+                href={`https://t.me/${summary.channel}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-accent-ink transition-colors hover:bg-accent-hover"
+              >
+                <span>Message @{summary.channel}</span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              </a>
+              {summary.phone && (
+                <a
+                  href={`tel:${summary.phone.replace(/\s+/g, "")}`}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink"
+                >
+                  <Phone className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span>Call</span>
+                </a>
+              )}
+              <FollowButton channel={summary.channel} compact />
+            </div>
+
+            {/* Desktop Action Buttons (>= 768px — untouched) */}
+            <div className="hidden flex-wrap items-center gap-2 md:flex">
               {summary.phone && (
                 <a
                   href={`tel:${summary.phone.replace(/\s+/g, "")}`}

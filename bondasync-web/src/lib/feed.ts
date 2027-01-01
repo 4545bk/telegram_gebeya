@@ -75,6 +75,21 @@ function scoreEngagement(item: CatalogItem): number {
  * P38: Multi-signal personalized discovery ranker with shop-diversity enforcement.
  * Blends Taste Affinity (45%) + Engagement Velocity (25%) + Freshness (20%) + Diversity (10%).
  */
+const NON_SHOPPING_CHANNEL_REGEX =
+  /(?:jobs?|vacanc|hiring|career|scholarship|freelance_ethio|effoyjobs|hahujobs|elelanjobs|ethiojob|eventsethiopia|gdgaddis|linkupaddis)/i;
+
+/**
+ * Mission 6: Guards visual shopping surfaces (For You, Fresh Drops, Price Drops)
+ * against job/vacancy/event channel logos that occasionally lack a `postType: "job"` tag.
+ */
+export function isNonShoppingItem(item: Pick<CatalogItem, "postType" | "channel">): boolean {
+  const sec = item.postType ?? "product";
+  if (sec === "job" || sec === "opportunity" || sec === "education" || sec === "event") {
+    return true;
+  }
+  return NON_SHOPPING_CHANNEL_REGEX.test(item.channel);
+}
+
 export function rankPersonalizedFeed(
   pool: CatalogItem[],
   taste: Partial<TasteProfile> | null | undefined,
@@ -112,9 +127,8 @@ export function rankPersonalizedFeed(
   const activePool = pool.filter((item) => {
     if (item.status !== "available") return false;
     if (mode === "following") return true;
-    // Keep visual shopping discovery crisp — hide Jobs, Opportunities, Education & text-only posts
-    const sec = item.postType ?? "product";
-    if (sec === "job" || sec === "opportunity" || sec === "education") return false;
+    // Keep visual shopping discovery crisp — hide Jobs, Opportunities, Education, Events & job-channel logos
+    if (isNonShoppingItem(item)) return false;
     return item.images.length > 0;
   });
 
