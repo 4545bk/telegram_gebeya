@@ -12,18 +12,20 @@ import {
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "Ethiopian Telegram Shops Directory — Verified Storefronts | HuluTera",
+  title: "Ethiopian Telegram Shops Directory — Active Storefronts | HuluTera",
   description:
-    "Browse every verified Ethiopian Telegram shop across Addis Ababa, Hawassa, Adama, Harar, Bahir Dar, and Dire Dawa. Filter by city, category, and trust score on HuluTera.",
+    "Browse active Ethiopian Telegram shops across Addis Ababa, Hawassa, Adama, Harar, Bahir Dar, and Dire Dawa. Filter by city, category, and trust score on HuluTera.",
 };
 
 export default async function ShopsDirectoryPage() {
   const { shops: allShops, items } = await loadCatalog();
   const shops = filterShoppingShops(allShops, items);
+  const allowedChannels = new Set(shops.map((s) => s.channel));
 
-  // Compute top categories per shop cleanly from warm in-memory catalog
+  // Compute top categories only for active shopping channels (excludes job/event channels cleanly)
   const catCounts = new Map<string, Map<Category, number>>();
   for (const item of items) {
+    if (!allowedChannels.has(item.channel)) continue;
     let map = catCounts.get(item.channel);
     if (!map) {
       map = new Map<Category, number>();
