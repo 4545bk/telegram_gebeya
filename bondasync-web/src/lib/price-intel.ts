@@ -37,6 +37,29 @@ export interface CrossShopMatch {
   location: string | null;
   image: string | null;
   similarity: number;
+  samePhotoMatch?: boolean;
+}
+
+/**
+ * Mission 41: Computes Hamming distance between two 64-bit hex perceptual hashes (dHash).
+ * Distance <= 8 indicates the exact same car/phone photo reposted across competing brokers.
+ */
+export function dHashHammingDistance(
+  a: string | null | undefined,
+  b: string | null | undefined
+): number {
+  if (!a || !b || a.length !== 16 || b.length !== 16) return 64;
+  try {
+    let xor = BigInt(`0x${a}`) ^ BigInt(`0x${b}`);
+    let dist = 0;
+    while (xor > BigInt(0)) {
+      dist += Number(xor & BigInt(1));
+      xor >>= BigInt(1);
+    }
+    return dist;
+  } catch {
+    return 64;
+  }
 }
 
 function percentile(sortedNumbers: number[], p: number): number {
@@ -331,6 +354,9 @@ export function findCrossShopMatches(
 
     const candCluster = extractPriceClusterKey(cand);
     const sameModel = Boolean(targetCluster.key && candCluster.key === targetCluster.key);
+    const samePhotoMatch =
+      Boolean(target.imageHash && cand.imageHash) &&
+      dHashHammingDistance(target.imageHash, cand.imageHash) <= 8;
 
     const candTokens = new Set(extractMeaningfulTokens(cand.title));
     let overlap = 0;
@@ -341,9 +367,12 @@ export function findCrossShopMatches(
     const jaccard = union > 0 ? overlap / union : 0;
     const brandBonus =
       targetBrand && (cand.brand ?? "").trim().toLowerCase() === targetBrand ? 0.18 : 0;
-    const similarity = Math.min(1, (sameModel ? 0.85 : 0) + jaccard * 0.75 + brandBonus);
+    const similarity = Math.min(
+      1,
+      (samePhotoMatch ? 0.96 : 0) + (sameModel ? 0.85 : 0) + jaccard * 0.75 + brandBonus
+    );
 
-    if (sameModel || (overlap >= 2 && jaccard >= 0.42)) {
+    if (samePhotoMatch || sameModel || (overlap >= 2 && jaccard >= 0.42)) {
       scored.push({
         id: cand.id,
         channel: cand.channel,
@@ -353,6 +382,7 @@ export function findCrossShopMatches(
         location: cand.location,
         image: cand.images[0] ?? null,
         similarity,
+        samePhotoMatch,
       });
     }
   }

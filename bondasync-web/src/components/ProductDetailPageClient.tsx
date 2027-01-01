@@ -51,6 +51,7 @@ import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
 import { ProductGallery } from "./mobile/ProductGallery";
 import { PriceIntelligenceCard } from "./PriceIntelligenceCard";
+import { ShopReviewWidget } from "./ShopReviewWidget";
 import { useLanguage } from "./LanguageProvider";
 import { MakeOfferModal } from "./MakeOfferModal";
 import { ProductCard } from "./ProductCard";
@@ -531,13 +532,14 @@ export function ProductDetailPageClient({
             </div>
           )}
 
-          {/* Stage 3: Fair Market Price Meter + Cross-Shop ETB Comparison */}
-          {(priceMeter || crossShopMatches.length > 0) && (
+          {/* Stage 3: Fair Market Price Meter + Price History + Cross-Shop ETB Comparison */}
+          {(priceMeter || crossShopMatches.length > 0 || (item.priceHistory?.length ?? 0) >= 2) && (
             <div className="mt-4">
               <PriceIntelligenceCard
                 priceMeter={priceMeter}
                 crossShopMatches={crossShopMatches}
                 currentPriceETB={item.priceETB}
+                priceHistory={item.priceHistory}
               />
             </div>
           )}
@@ -602,6 +604,9 @@ export function ProductDetailPageClient({
             </Link>
             <FollowButton channel={item.channel} compact />
           </div>
+
+          {/* Mission 43: Verified Buyer Shop Reviews (powers real Google aggregateRating) */}
+          <ShopReviewWidget channel={item.channel} />
 
           {/* 8. Seller notes (collapsed accordion when structured specs already extracted to avoid repetition) */}
           {item.rawCaption && (

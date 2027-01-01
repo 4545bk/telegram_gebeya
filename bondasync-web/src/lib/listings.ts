@@ -129,6 +129,8 @@ export interface CatalogItem {
   priceETB: number | null;
   previousPriceETB?: number | null;
   priceDropPercent?: number | null;
+  priceHistory?: Array<{ priceETB: number; recordedAt: string }>;
+  imageHash?: string | null;
   marketMedianETB?: number | null;
   dealPercentBelowMedian?: number | null;
   currency: "ETB";

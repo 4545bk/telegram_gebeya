@@ -36,11 +36,23 @@ function buildPriceValidUntil(baseDate = new Date()): string {
  *    and `hasMerchantReturnPolicy` (ET).
  * 3. Every page includes a valid `BreadcrumbList` for rich search breadcrumbs.
  */
+export interface ProductRatingSummary {
+  ratingValue: number;
+  reviewCount: number;
+  recentReviews?: Array<{
+    authorName: string;
+    rating: number;
+    comment: string;
+    createdAt: string;
+  }>;
+}
+
 export function buildProductPageJsonLd(
   item: CatalogItem,
   shop: ShopSummary | null,
   siteUrl = CANONICAL_SITE_URL,
-  now = new Date()
+  now = new Date(),
+  ratingSummary: ProductRatingSummary | null = null
 ): Record<string, unknown> {
   const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
   const pageUrl = `${cleanSiteUrl}/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
@@ -180,6 +192,34 @@ export function buildProductPageJsonLd(
         returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
       },
     },
+    ...(ratingSummary && ratingSummary.reviewCount >= 1
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: ratingSummary.ratingValue,
+            reviewCount: ratingSummary.reviewCount,
+            bestRating: 5,
+            worstRating: 1,
+          },
+          ...(ratingSummary.recentReviews &&
+          ratingSummary.recentReviews.length > 0
+            ? {
+                review: ratingSummary.recentReviews.slice(0, 3).map((r) => ({
+                  "@type": "Review",
+                  author: { "@type": "Person", name: r.authorName },
+                  datePublished: r.createdAt.slice(0, 10),
+                  reviewBody: r.comment,
+                  reviewRating: {
+                    "@type": "Rating",
+                    ratingValue: r.rating,
+                    bestRating: 5,
+                    worstRating: 1,
+                  },
+                })),
+              }
+            : {}),
+        }
+      : {}),
   };
 
   return {

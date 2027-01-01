@@ -54,9 +54,12 @@ import {
 import { buildOsmEmbedUrl, ETHIOPIA_MAP_SPOTS, matchItemMapSpot } from "./neighborhood-coords";
 import {
   computeFairPriceMeter,
+  dHashHammingDistance,
   extractPriceClusterKey,
   findCrossShopMatches,
 } from "./price-intel";
+import { EAST_AFRICA_MARKETS, getActiveMarkets } from "./countries";
+import { convertFromETB, formatDiasporaUsdEstimate } from "./currency";
 import { buildProductPageJsonLd } from "./product-schema";
 import {
   buildBuyerContactLink,
@@ -1119,5 +1122,63 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(expandTokens("bilbila")[0]).toContain("phones");
     expect(expandTokens("konkolaataa")[0]).toContain("cars");
     expect(expandTokens("ኪራይ")[0]).toContain("rent");
+  });
+
+  it("supports Diaspora USD conversion, dHash photo deduplication, real Google aggregateRating, and East Africa config (Missions 36, 41, 43, 45)", () => {
+    expect(convertFromETB(130_000, "USD")).toBeGreaterThan(0);
+    expect(formatDiasporaUsdEstimate(5_000)).toBeNull();
+    expect(formatDiasporaUsdEstimate(65_000)).toContain("USD");
+
+    expect(dHashHammingDistance("0000000000000000", "0000000000000000")).toBe(0);
+    expect(dHashHammingDistance("0000000000000000", "000000000000000f")).toBe(4);
+    expect(dHashHammingDistance("invalid", "0000000000000000")).toBe(64);
+
+    // Cross-broker dHash match connects same car photo across two different shops
+    const brokerA = makeItem({
+      id: "b-a",
+      channel: "broker_one",
+      category: "cars",
+      title: "Clean White SUV",
+      priceETB: 4_500_000,
+      imageHash: "abcd1234abcd1234",
+    });
+    const brokerB = makeItem({
+      id: "b-b",
+      channel: "broker_two",
+      category: "cars",
+      title: "Urgent Sale Vehicle",
+      priceETB: 4_200_000,
+      imageHash: "abcd1234abcd1235", // 1-bit Hamming distance!
+    });
+    const photoMatches = findCrossShopMatches(brokerA, [brokerA, brokerB], 4);
+    expect(photoMatches[0]?.channel).toBe("broker_two");
+    expect(photoMatches[0]?.samePhotoMatch).toBe(true);
+
+    // Real buyer reviews unlock compliant Google aggregateRating & review
+    const ratedSchema = buildProductPageJsonLd(
+      makeItem({ id: "r-1", priceETB: 55_000, images: ["https://cdn.hulutera.com/p.webp"] }),
+      null,
+      "https://www.hulutera.com",
+      new Date("2027-01-01T00:00:00.000Z"),
+      {
+        ratingValue: 4.8,
+        reviewCount: 12,
+        recentReviews: [
+          {
+            authorName: "Dawit",
+            rating: 5,
+            comment: "Fast delivery in Bole",
+            createdAt: "2027-01-01T10:00:00.000Z",
+          },
+        ],
+      }
+    ) as { "@graph": Array<Record<string, unknown>> };
+    const prod = ratedSchema["@graph"].find((n) => n["@type"] === "Product") as Record<string, unknown>;
+    expect((prod.aggregateRating as Record<string, unknown>).ratingValue).toBe(4.8);
+    expect((prod.aggregateRating as Record<string, unknown>).reviewCount).toBe(12);
+
+    // East Africa config has Ethiopia active by default
+    expect(EAST_AFRICA_MARKETS.ET.active).toBe(true);
+    expect(getActiveMarkets().map((m) => m.code)).toEqual(["ET"]);
   });
 });

@@ -1,0 +1,61 @@
+# HuluTera $0 Self-Hosted Open-Source Scale Stack (Oracle Always-Free ARM VM / Hetzner)
+# Runs: Meilisearch (MIT), Umami Privacy Analytics (MIT), Uptime Kuma (MIT), and continuous bondasync-ingest worker.
+
+services:
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    restart: unless-stopped
+    ports:
+      - "7700:7700"
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILISEARCH_API_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili_data:/meili_data
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+
+  umami-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD}
+    volumes:
+      - umami_pg_data:/var/lib/postgresql/data
+
+  umami:
+    image: ghcr.io/umami-software/umami:postgresql-latest
+    restart: unless-stopped
+    depends_on:
+      - umami-db
+    ports:
+      - "3002:3000"
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET}
+
+  ingest-worker:
+    build:
+      context: ../bondasync-ingest
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../bondasync-ingest/.env
+    environment:
+      MEILISEARCH_URL: http://meilisearch:7700
+      MEILISEARCH_API_KEY: ${MEILISEARCH_API_KEY}
+    command: ["sh", "-c", "while true; do bun run index.ts --tier=hot; sleep 600; done"]
+
+volumes:
+  meili_data:
+  uptime_kuma_data:
+  umami_pg_data:

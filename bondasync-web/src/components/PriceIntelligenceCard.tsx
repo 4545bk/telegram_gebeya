@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Scale, TrendingDown } from "lucide-react";
+import { formatDiasporaUsdEstimate } from "@/lib/currency";
 import type { CrossShopMatch, FairPriceMeter } from "@/lib/price-intel";
 import { formatETB } from "./categories";
 import { useLanguage } from "./LanguageProvider";
@@ -10,21 +11,30 @@ interface PriceIntelligenceCardProps {
   priceMeter: FairPriceMeter | null;
   crossShopMatches: CrossShopMatch[];
   currentPriceETB: number | null;
+  priceHistory?: Array<{ priceETB: number; recordedAt: string }>;
 }
 
 /**
  * Stage 3 Data Science "Spoonfeeding" Widget:
- * 1. Ethiopia Fair Market ETB Price Meter (p25 / median / p75 visual gauge + bait-price warning).
- * 2. Cross-Shop Price Comparison across competing Ethiopian Telegram channels.
+ * 1. Ethiopia Fair Market ETB Price Meter (p25 / median / p75 visual gauge + bait-price warning + Diaspora USD estimate).
+ * 2. Historical ETB Price Trend Sparkline (when 2+ prices recorded).
+ * 3. Cross-Shop Price Comparison across competing Ethiopian Telegram channels (including dHash photo matches).
  */
 export function PriceIntelligenceCard({
   priceMeter,
   crossShopMatches,
   currentPriceETB,
+  priceHistory,
 }: PriceIntelligenceCardProps) {
   const { locale } = useLanguage();
+  const usdEstimate = formatDiasporaUsdEstimate(currentPriceETB);
+  const validHistory = (priceHistory ?? []).filter(
+    (p) => typeof p.priceETB === "number" && p.priceETB > 0
+  );
 
-  if (!priceMeter && crossShopMatches.length === 0) return null;
+  if (!priceMeter && crossShopMatches.length === 0 && validHistory.length < 2) {
+    return null;
+  }
 
   const verdictBadge = (() => {
     if (!priceMeter) return null;
@@ -111,6 +121,47 @@ export function PriceIntelligenceCard({
               </span>
               <span>{formatETB(priceMeter.p75ETB)}</span>
             </div>
+            {usdEstimate && (
+              <p className="mt-2 border-t border-line/60 pt-2 text-[11px] text-ink-3 tabular-nums">
+                {locale === "am" ? "ግምታዊ ዶላር (ዲያስፖራ): " : "Diaspora estimate: "}
+                <strong className="font-semibold text-ink">{usdEstimate}</strong>
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Mission 42: Historical ETB Price Trend Sparkline */}
+      {validHistory.length >= 2 && (
+        <section
+          aria-label={locale === "am" ? "የዋጋ ታሪክ" : "Price history"}
+          className="rounded-xl border border-line bg-surface p-3.5"
+        >
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-ink">
+              {locale === "am" ? "የዋጋ ለውጥ ታሪክ" : "ETB Price History"}
+            </span>
+            <span className="text-[11px] text-ink-3 tabular-nums">
+              {validHistory.length} {locale === "am" ? "መዝገቦች" : "updates"}
+            </span>
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+            {validHistory.slice(-5).map((pt, idx, arr) => (
+              <span key={`${pt.recordedAt}-${idx}`} className="inline-flex items-center gap-1.5">
+                <span
+                  className={`rounded-md px-2 py-0.5 font-semibold ${
+                    idx === arr.length - 1
+                      ? "bg-accent-soft text-accent"
+                      : "bg-surface-2 text-ink-2 line-through"
+                  }`}
+                >
+                  {formatETB(pt.priceETB)}
+                </span>
+                {idx < arr.length - 1 && (
+                  <span aria-hidden="true" className="text-ink-3">→</span>
+                )}
+              </span>
+            ))}
           </div>
         </section>
       )}

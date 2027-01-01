@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { loadProductWithSimilar } from "@/lib/listings";
 import { buildProductPageJsonLd, CANONICAL_SITE_URL } from "@/lib/product-schema";
+import { getShopRatingSummary } from "@/lib/reviews";
 
 export const revalidate = 60;
 
@@ -83,14 +84,23 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     notFound();
   }
 
-  const { item, shop, similarItems, priceMeter, crossShopMatches } =
-    await loadProductWithSimilar(normalizedChannel, parsedId);
+  const [{ item, shop, similarItems, priceMeter, crossShopMatches }, ratingSummary] =
+    await Promise.all([
+      loadProductWithSimilar(normalizedChannel, parsedId),
+      getShopRatingSummary(normalizedChannel).catch(() => null),
+    ]);
 
   if (!item) {
     notFound();
   }
 
-  const jsonLd = buildProductPageJsonLd(item, shop);
+  const jsonLd = buildProductPageJsonLd(
+    item,
+    shop,
+    CANONICAL_SITE_URL,
+    new Date(),
+    ratingSummary
+  );
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">

@@ -97,22 +97,62 @@ export default async function CityCategoryLandingPage({
     page: 1,
   };
 
-  const breadcrumbJsonLd = {
+  const pricedValues = initialSearch.items
+    .map((i) => i.priceETB)
+    .filter((p): p is number => typeof p === "number" && p > 0)
+    .sort((a, b) => a - b);
+  const priceStats =
+    pricedValues.length >= 2
+      ? {
+          min: pricedValues[0]!,
+          median: pricedValues[Math.floor(pricedValues.length / 2)]!,
+          max: pricedValues[pricedValues.length - 1]!,
+        }
+      : null;
+
+  const structuredGraph = {
     "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "HuluTera", item: baseUrl },
+    "@graph": [
       {
-        "@type": "ListItem",
-        position: 2,
-        name: city.name,
-        item: `${baseUrl}/city/${city.slug}`,
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "HuluTera", item: baseUrl },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: city.name,
+            item: `${baseUrl}/city/${city.slug}`,
+          },
+          {
+            "@type": "ListItem",
+            position: 3,
+            name: `${meta.label} in ${city.name}`,
+            item: `${baseUrl}/city/${city.slug}/${category}`,
+          },
+        ],
       },
       {
-        "@type": "ListItem",
-        position: 3,
-        name: `${meta.label} in ${city.name}`,
-        item: `${baseUrl}/city/${city.slug}/${category}`,
+        "@type": "FAQPage",
+        mainEntity: [
+          {
+            "@type": "Question",
+            name: `How much do ${meta.label.toLowerCase()} cost in ${city.name}, Ethiopia?`,
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: priceStats
+                ? `Live ${meta.label.toLowerCase()} prices on HuluTera in ${city.name} currently range from ${priceStats.min.toLocaleString("en-US")} ETB to ${priceStats.max.toLocaleString("en-US")} ETB, with a median around ${priceStats.median.toLocaleString("en-US")} ETB across verified Telegram shops.`
+                : `Compare real-time ETB prices for ${meta.label.toLowerCase()} in ${city.name} directly from verified Ethiopian Telegram channels on HuluTera.`,
+            },
+          },
+          {
+            "@type": "Question",
+            name: `Can I buy ${meta.label.toLowerCase()} in ${city.name} with zero commission?`,
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: `Yes. HuluTera connects buyers directly to verified ${city.name} Telegram shop owners with zero middleman commission.`,
+            },
+          },
+        ],
       },
     ],
   };
@@ -121,7 +161,7 @@ export default async function CityCategoryLandingPage({
     <div className="min-h-dvh bg-canvas text-ink">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredGraph) }}
       />
       <SiteHeader />
 
@@ -161,6 +201,28 @@ export default async function CityCategoryLandingPage({
                   ? `${initialSearch.total.toLocaleString("en-US")} verified ${meta.label.toLowerCase()} listings with ${city.name} shops prioritized first and direct zero-commission Telegram deals.`
                   : `Browse verified Ethiopian ${meta.label.toLowerCase()} Telegram shops delivering to ${city.name}.`}
               </p>
+              {priceStats && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                  <span className="rounded-full border border-line bg-surface-2 px-3 py-1 font-medium text-ink-2">
+                    From{" "}
+                    <strong className="font-semibold text-ink">
+                      {priceStats.min.toLocaleString("en-US")} ETB
+                    </strong>
+                  </span>
+                  <span className="rounded-full border border-line bg-surface-2 px-3 py-1 font-medium text-ink-2">
+                    Median{" "}
+                    <strong className="font-semibold text-ink">
+                      {priceStats.median.toLocaleString("en-US")} ETB
+                    </strong>
+                  </span>
+                  <span className="rounded-full border border-line bg-surface-2 px-3 py-1 font-medium text-ink-2">
+                    Up to{" "}
+                    <strong className="font-semibold text-ink">
+                      {priceStats.max.toLocaleString("en-US")} ETB
+                    </strong>
+                  </span>
+                </div>
+              )}
             </div>
 
             <Link
