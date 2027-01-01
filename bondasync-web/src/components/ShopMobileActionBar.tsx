@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { haptic, openExternal, useTelegramBackButton } from "@/lib/telegram";
 import { trackEvent } from "@/lib/track-client";
+import { useLanguage } from "./LanguageProvider";
 
 interface ShopMobileActionBarProps {
   channel: string;
@@ -12,6 +13,7 @@ interface ShopMobileActionBarProps {
 
 export function ShopMobileActionBar({ channel }: ShopMobileActionBarProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
   const handleBack = useCallback(() => {
@@ -45,7 +47,7 @@ export function ShopMobileActionBar({ channel }: ShopMobileActionBarProps) {
           }}
           className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
         >
-          Open Telegram
+          {t("openOnTelegram")}
           <ExternalLink className="h-4 w-4" aria-hidden="true" />
         </a>
 
@@ -57,12 +59,12 @@ export function ShopMobileActionBar({ channel }: ShopMobileActionBarProps) {
           {copied ? (
             <>
               <Check className="h-4 w-4 text-accent" aria-hidden="true" />
-              Copied
+              {t("linkCopied")}
             </>
           ) : (
             <>
               <Copy className="h-4 w-4" aria-hidden="true" />
-              Copy link
+              {t("copyLink")}
             </>
           )}
         </button>

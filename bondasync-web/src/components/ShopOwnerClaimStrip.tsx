@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ShieldCheck, Sparkles, X } from "lucide-react";
+import { useLanguage } from "./LanguageProvider";
 
 interface ShopOwnerClaimStripProps {
   channel: string;
@@ -15,6 +16,8 @@ export function ShopOwnerClaimStrip({
   views7d,
   clicks7d,
 }: ShopOwnerClaimStripProps) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed) return null;
@@ -30,10 +33,33 @@ export function ShopOwnerClaimStrip({
           </span>
           <p className="min-w-0 leading-snug">
             <strong className="font-semibold text-ink">
-              Own @{channel}?
+              {isAm ? `የ @${channel} ባለቤት ነዎት?` : `Own @${channel}?`}
             </strong>{" "}
             <span className="text-ink-2">
-              {hasActivity ? (
+              {isAm ? (
+                hasActivity ? (
+                  <>
+                    ገዢዎች በዚህ ሳምንት እቃዎችዎን{" "}
+                    <strong className="font-semibold tabular-nums text-ink">
+                      {views7d.toLocaleString("en-US")} ጊዜ
+                    </strong>
+                    {clicks7d > 0 && (
+                      <>
+                        {" "}
+                        እና{" "}
+                        <strong className="font-semibold tabular-nums text-ink">
+                          {clicks7d.toLocaleString("en-US")} የቴሌግራም ክሊኮች
+                        </strong>
+                      </>
+                    )}{" "}
+                    አይተዋል። ዋጋ ለማስተካከል እና የተረጋገጠ ባጅ ለማግኘት በነጻ ይረከቡ።
+                  </>
+                ) : (
+                  <>
+                    በ30 ሰከንድ ነጻ የዌብ ሱቅዎን ይረከቡ — ዋጋ ያስተካክሉ፣ እይታ ይከታተሉ እና በ2 ሰከንድ ፈጣን ቦት ያግኙ።
+                  </>
+                )
+              ) : hasActivity ? (
                 <>
                   Buyers viewed your items{" "}
                   <strong className="font-semibold tabular-nums text-ink">
@@ -67,7 +93,9 @@ export function ShopOwnerClaimStrip({
             className="ios-press inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Claim @{channel} Free</span>
+            <span>
+              {isAm ? `@${channel} በነጻ ይረከቡ` : `Claim @${channel} Free`}
+            </span>
           </Link>
           <button
             type="button"

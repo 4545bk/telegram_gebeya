@@ -148,18 +148,37 @@ export function ShopDirectoryClient({
               aria-label="Sort shops"
               className="min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink focus:border-accent focus:bg-surface focus:outline-none"
             >
-              <option value="available">Most active stock</option>
-              <option value="trust">Highest trust</option>
-              <option value="recent">Recently active</option>
-              <option value="total">Most total posts</option>
+              <option value="available">
+                {locale === "am" ? "ብዙ ንቁ እቃ ያላቸው" : "Most active stock"}
+              </option>
+              <option value="trust">
+                {locale === "am" ? "ከፍተኛ እምነት" : "Highest trust"}
+              </option>
+              <option value="recent">
+                {locale === "am" ? "በቅርቡ ንቁ የሆኑ" : "Recently active"}
+              </option>
+              <option value="total">
+                {locale === "am" ? "ጠቅላላ ብዙ ፖስቶች" : "Most total posts"}
+              </option>
             </select>
           </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs">
           <p className="text-ink-2 tabular-nums">
-            Showing <strong className="font-semibold text-ink">{filtered.length}</strong>{" "}
-            of {shops.length} synced Ethiopian Telegram shops
+            {locale === "am" ? (
+              <>
+                ከ {shops.length} የኢትዮጵያ ቴሌግራም ሱቆች{" "}
+                <strong className="font-semibold text-ink">{filtered.length}</strong>{" "}
+                እየታዩ ነው
+              </>
+            ) : (
+              <>
+                Showing{" "}
+                <strong className="font-semibold text-ink">{filtered.length}</strong>{" "}
+                of {shops.length} synced Ethiopian Telegram shops
+              </>
+            )}
           </p>
 
           <button
@@ -174,7 +193,11 @@ export function ShopDirectoryClient({
             }`}
           >
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Verified / Instant Bot only</span>
+            <span>
+              {locale === "am"
+                ? "የተረጋገጡ / ፈጣን ቦት ብቻ"
+                : "Verified / Instant Bot only"}
+            </span>
           </button>
         </div>
       </div>
@@ -183,10 +206,14 @@ export function ShopDirectoryClient({
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-14 text-center">
           <p className="font-display text-lg font-semibold text-ink">
-            No shops match these filters yet
+            {locale === "am"
+              ? "ከዚህ ማጣሪያ ጋር የሚመሳሰል ሱቅ የለም"
+              : "No shops match these filters yet"}
           </p>
           <p className="mt-1.5 text-sm text-ink-2">
-            Know an Ethiopian Telegram channel in this city or category? Add it for free!
+            {locale === "am"
+              ? "በዚህ ከተማ ወይም ምድብ የኢትዮጵያ ቴሌግራም ሱቅ ያውቃሉ? በነጻ ያስገቡት!"
+              : "Know an Ethiopian Telegram channel in this city or category? Add it for free!"}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
             <Link
@@ -194,7 +221,9 @@ export function ShopDirectoryClient({
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
             >
               <PlusCircle className="h-4 w-4" aria-hidden="true" />
-              <span>Add a Telegram Channel</span>
+              <span>
+                {locale === "am" ? "የቴሌግራም ቻናል ያስገቡ" : "Add a Telegram Channel"}
+              </span>
             </Link>
             <button
               type="button"
@@ -206,7 +235,7 @@ export function ShopDirectoryClient({
               }}
               className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface-2 px-4 text-xs font-semibold text-ink hover:border-line-strong"
             >
-              Reset filters
+              {locale === "am" ? "ማጣሪያ አጽዳ" : "Reset filters"}
             </button>
           </div>
         </div>
@@ -257,13 +286,13 @@ export function ShopDirectoryClient({
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {shop.claimed && (
                           <span className="rounded-full bg-gold-soft px-2 py-0.5 text-[10px] font-semibold text-gold">
-                            Verified
+                            {locale === "am" ? "የተረጋገጠ" : "Verified"}
                           </span>
                         )}
                         {shop.botConnected && (
                           <span className="inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
                             <Zap className="h-2.5 w-2.5" aria-hidden="true" />
-                            Instant
+                            {locale === "am" ? "ፈጣን" : "Instant"}
                           </span>
                         )}
                         {typeof shop.trustScore === "number" && (
@@ -284,7 +313,8 @@ export function ShopDirectoryClient({
 
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-2 tabular-nums">
                     <span className="font-semibold text-ink">
-                      {shop.availableCount} available
+                      {shop.availableCount}{" "}
+                      {locale === "am" ? "ንቁ እቃዎች" : "available"}
                     </span>
                     {shop.minPriceETB !== null && shop.maxPriceETB !== null && (
                       <span>
@@ -326,7 +356,7 @@ export function ShopDirectoryClient({
                     className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
                   >
                     <Store className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Open Storefront</span>
+                    <span>{locale === "am" ? "ሱቁን ክፈት" : "Open Storefront"}</span>
                   </Link>
                   <a
                     href={`https://t.me/${shop.channel}`}
@@ -339,7 +369,7 @@ export function ShopDirectoryClient({
                     aria-label={`Open @${shop.channel} on Telegram`}
                     className="inline-flex min-h-10 items-center justify-center gap-1 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
                   >
-                    <span>Telegram</span>
+                    <span>{locale === "am" ? "ቴሌግራም" : "Telegram"}</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                 </div>

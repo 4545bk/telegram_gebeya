@@ -1,10 +1,62 @@
-/* HuluTera Push Service Worker (push + notificationclick only — zero fetch interception) */
+/* HuluTera Service Worker — Web Push + Safe Immutable Static Asset Caching */
+const STATIC_CACHE = "hulutera-static-v1";
+const STATIC_PATHS = new Set([
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
+  "/icon.svg",
+  "/logo-white.png",
+]);
+
+function isSafeStaticAsset(requestUrl) {
+  if (requestUrl.origin !== self.location.origin) return false;
+  if (requestUrl.pathname.startsWith("/_next/static/")) return true;
+  return STATIC_PATHS.has(requestUrl.pathname);
+}
+
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      caches.keys().then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith("hulutera-static-") && k !== STATIC_CACHE)
+            .map((k) => caches.delete(k))
+        )
+      ),
+    ])
+  );
+});
+
+/* Cache-First ONLY for immutable hashed Next.js bundles & brand icons.
+   Never intercepts HTML navigations, /api/* calls, or third-party requests. */
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  let url;
+  try {
+    url = new URL(event.request.url);
+  } catch {
+    return;
+  }
+  if (!isSafeStaticAsset(url)) return;
+
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request).then((response) => {
+        if (response && response.ok && response.type === "basic") {
+          const copy = response.clone();
+          caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      });
+    })
+  );
 });
 
 self.addEventListener("push", (event) => {
