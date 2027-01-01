@@ -1,12 +1,12 @@
+import { HuluTeraLogo } from "@/components/HuluTeraLogo";
+
 export default function HomeLoading() {
   return (
     <div className="min-h-dvh bg-canvas text-ink">
-      <div className="h-14 border-b border-line bg-surface sm:h-16" />
-      <main className="ios-enter mx-auto max-w-7xl px-3 py-6 sm:px-6">
-        {/* Search Hero Skeleton */}
-        <div className="mx-auto mb-8 max-w-3xl space-y-3">
-          <div className="mx-auto h-5 w-64 rounded-full skeleton" />
-          <div className="h-14 w-full rounded-full skeleton" />
+      <div className="h-15 bg-brand sm:h-[68px]" />
+      <main className="ios-enter mx-auto max-w-[1680px] px-3 py-6 sm:px-6 lg:px-8">
+        <div className="mb-6 flex flex-col items-center justify-center gap-2 py-4">
+          <HuluTeraLogo variant="badge" animated className="h-14 w-14" />
         </div>
 
         {/* Product Grid Skeleton */}

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ETHIOPIAN_CITIES, getCityLabel } from "@/lib/cities";
 import { useCity } from "./CityProvider";
+import { HuluTeraLogo } from "./HuluTeraLogo";
 import { useLanguage } from "./LanguageProvider";
 import { PushBellButton } from "./PushBellButton";
 import { useWatchlist } from "./WatchlistProvider";
@@ -63,23 +64,18 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
     <header className="sticky top-0 z-30 shadow-xs">
       {/* Tier 1: Full-Width Alibaba-Proportion Midnight Slate Sticky Brand Bar */}
       <div className="bg-brand pt-[var(--safe-top)] text-accent-ink">
-        <div className="mx-auto flex h-15 w-full items-center justify-between gap-2 px-4 py-2 sm:h-[68px] sm:gap-3 sm:px-7 lg:px-12 xl:px-14">
+        <div className="mx-auto flex h-15 w-full items-center justify-between gap-1.5 px-3 py-2 sm:h-[68px] sm:gap-3 sm:px-7 lg:px-12 xl:px-14">
           <Link
             href="/"
-            className="group flex min-h-11 min-w-0 items-center gap-2.5 rounded-xl py-1 pr-2 sm:gap-3"
+            className="group flex min-h-11 shrink-0 items-center gap-2 rounded-xl py-1 pr-1 sm:gap-3 sm:pr-2"
             translate="no"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo-white.png"
-              alt=""
-              width={38}
-              height={38}
-              aria-hidden="true"
-              className="h-8 w-8 shrink-0 object-contain transition-transform duration-200 ease-out group-hover:scale-105 sm:h-9 sm:w-9"
+            <HuluTeraLogo
+              variant="on-dark"
+              className="h-9 w-9 shrink-0 transition-transform duration-200 ease-out group-hover:scale-105 sm:h-10 sm:w-10"
             />
-            <span className="flex min-w-0 flex-col leading-none">
-              <span className="truncate font-display text-lg font-bold tracking-tight text-accent-ink sm:text-[21px]">
+            <span className="flex flex-col leading-none">
+              <span className="font-display text-[17px] font-bold tracking-tight text-accent-ink sm:text-[21px]">
                 HuluTera
               </span>
               <span
@@ -91,7 +87,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
             </span>
           </Link>
 
-          <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium sm:gap-2.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-1 text-xs font-medium sm:gap-2.5">
             {/* Interactive All-Ethiopia City Switcher */}
             <div ref={cityMenuRef} className="relative">
               <button
@@ -102,14 +98,14 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
                 aria-label={
                   locale === "am" ? "ከተማ ይምረጡ" : "Choose Ethiopian city"
                 }
-                className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors sm:min-h-9 sm:px-3.5 ${
+                className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-2 text-xs font-semibold transition-colors sm:min-h-9 sm:px-3.5 ${
                   city
                     ? "border-surface bg-surface text-brand shadow-xs"
                     : "border-accent-ink/20 bg-accent-ink/10 text-accent-ink hover:border-accent-ink/35 hover:bg-accent-ink/20"
                 }`}
               >
                 <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="max-w-[84px] truncate sm:max-w-[120px]">
+                <span className="max-w-[64px] truncate sm:max-w-[120px]">
                   {getCityLabel(city, locale)}
                 </span>
                 <ChevronDown
@@ -257,7 +253,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={`${t("watchlistTitle")} (${savedCount})`}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-accent-ink/20 bg-accent-ink/10 px-3 text-xs font-semibold text-accent-ink transition-colors hover:border-accent-ink/35 hover:bg-accent-ink/20"
+              className="inline-flex min-h-9 items-center gap-1 rounded-full border border-accent-ink/20 bg-accent-ink/10 px-2 text-xs font-semibold text-accent-ink transition-colors hover:border-accent-ink/35 hover:bg-accent-ink/20 sm:gap-1.5 sm:px-3"
             >
               <Bookmark
                 className={`h-4 w-4 ${
