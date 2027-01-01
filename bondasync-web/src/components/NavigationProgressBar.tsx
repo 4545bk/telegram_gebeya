@@ -174,7 +174,7 @@ function ProgressBarInner() {
           role="status"
           aria-live="polite"
           aria-label="Loading page"
-          className="pointer-events-none fixed inset-0 z-[65] flex items-center justify-center bg-canvas/15"
+          className="pointer-events-none fixed inset-0 z-[65] flex items-center justify-center bg-canvas/45"
         >
           <HuluTeraLoadingCard />
         </div>

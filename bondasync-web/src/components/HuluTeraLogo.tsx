@@ -99,24 +99,28 @@ export function HuluTeraLogo({
 }
 
 /**
- * Compact centered brand loader: animated HuluTera squircle (Telegram paper plane
- * launching from the right leg of H) + 3 rhythmic loading dots underneath.
+ * Box-free centered brand loader: bold floating Midnight Slate HuluTera squircle
+ * (Telegram paper plane launching from the right leg of H) + 3 rhythmic loading dots underneath.
  */
 export function HuluTeraLoadingCard() {
   return (
-    <div className="ht-loader-enter flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface/95 px-6 py-4 shadow-card">
-      <HuluTeraLogo variant="badge" animated className="h-14 w-14" />
-      <div className="flex items-center gap-1.5" aria-hidden="true">
+    <div className="ht-loader-enter flex flex-col items-center gap-3.5">
+      <HuluTeraLogo
+        variant="badge"
+        animated
+        className="h-20 w-20 rounded-[22px] ring-2 ring-surface/85 shadow-lg"
+      />
+      <div className="flex items-center gap-2" aria-hidden="true">
         <span
-          className="ht-dot size-1.5 rounded-full bg-brand"
+          className="ht-dot size-2 rounded-full bg-brand ring-2 ring-surface/80"
           style={{ animationDelay: "0ms" }}
         />
         <span
-          className="ht-dot size-1.5 rounded-full bg-brand"
+          className="ht-dot size-2 rounded-full bg-brand ring-2 ring-surface/80"
           style={{ animationDelay: "160ms" }}
         />
         <span
-          className="ht-dot size-1.5 rounded-full bg-brand"
+          className="ht-dot size-2 rounded-full bg-brand ring-2 ring-surface/80"
           style={{ animationDelay: "320ms" }}
         />
       </div>
