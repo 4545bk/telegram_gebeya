@@ -9,7 +9,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { generateDiscoveryFeed } from "@/lib/feed";
 import { loadCatalog } from "@/lib/listings";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Addis Daily Digest — Trending Deals, Shops & Jobs | HuluTera",

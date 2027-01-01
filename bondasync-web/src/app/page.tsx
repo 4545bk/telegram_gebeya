@@ -9,7 +9,13 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { buildMobileCategoryStats } from "@/lib/categories";
 import { rankPersonalizedFeed } from "@/lib/feed";
-import { loadCatalog, type CatalogItem, type Category, type ShopSummary } from "@/lib/listings";
+import {
+  loadCatalog,
+  stripClientItem,
+  type CatalogItem,
+  type Category,
+  type ShopSummary,
+} from "@/lib/listings";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -257,7 +263,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     !filtersParam &&
     !dbError &&
     facets.totalCatalogCount > 0;
-  const freshDrops = isLandingView ? selectFreshDrops(fullCatalog.items, 12) : [];
+  const freshDrops = isLandingView
+    ? selectFreshDrops(fullCatalog.items, 12).map(stripClientItem)
+    : [];
   const priceDrops = isLandingView
     ? fullCatalog.items
         .filter(
@@ -268,6 +276,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             item.priceDropPercent >= 3
         )
         .slice(0, 8)
+        .map(stripClientItem)
     : [];
   const showcase = buildCategoryShowcase(fullCatalog.items);
   const mobileCategoryStats = buildMobileCategoryStats(fullCatalog.items);

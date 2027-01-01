@@ -11,7 +11,7 @@ import type { Category } from "@/lib/listings";
 import { getSeoBaseUrl } from "@/lib/seo-indexnow";
 import { searchCatalog } from "@/lib/search";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 interface CityCategoryPageProps {
   params: Promise<{ slug: string; category: string }>;

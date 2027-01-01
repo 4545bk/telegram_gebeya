@@ -7,7 +7,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { loadProductWithSimilar } from "@/lib/listings";
 import { buildProductPageJsonLd, CANONICAL_SITE_URL } from "@/lib/product-schema";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 interface ProductPageProps {
   params: Promise<{ channel: string; messageId: string }>;

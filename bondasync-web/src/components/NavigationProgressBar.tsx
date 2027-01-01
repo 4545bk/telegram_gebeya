@@ -36,19 +36,19 @@ function ProgressBarInner() {
 
   const beginNavigation = useCallback(() => {
     stopTimers();
-    // Top progress line starts after 60ms (0ms instant cache hits stay clean)
+    // Top progress line starts after 40ms (0ms instant cache hits stay invisible)
     timerRef.current = setTimeout(() => {
       setVisible(true);
-      setProgress(28);
+      setProgress(32);
       trickleRef.current = setInterval(() => {
-        setProgress((prev) => (prev < 88 ? prev + (90 - prev) * 0.18 : prev));
-      }, 160);
-    }, 60);
+        setProgress((prev) => (prev < 90 ? prev + (92 - prev) * 0.22 : prev));
+      }, 140);
+    }, 40);
 
-    // Signature animated HuluTera logo appears smoothly if navigation takes >110ms
+    // Lightweight, non-dimming floating HuluTera pill appears ONLY if a slow network fetch takes >260ms
     overlayTimerRef.current = setTimeout(() => {
       setShowLogoOverlay(true);
-    }, 110);
+    }, 260);
 
     // Safety cap: never stay stuck if a navigation is cancelled or returns 204
     safetyTimerRef.current = setTimeout(() => {
@@ -173,10 +173,10 @@ function ProgressBarInner() {
           role="status"
           aria-live="polite"
           aria-label="Loading page"
-          className="pointer-events-none fixed inset-0 z-[65] flex items-center justify-center bg-canvas/35 backdrop-blur-[2px]"
+          className="pointer-events-none fixed inset-x-0 top-[calc(4.5rem+var(--safe-top))] z-[65] flex justify-center sm:top-[calc(5.25rem+var(--safe-top))]"
         >
-          <div className="ht-loader-enter flex flex-col items-center gap-2 rounded-3xl border border-line bg-surface/95 px-6 py-5 shadow-card">
-            <HuluTeraLogo variant="badge" animated className="h-14 w-14" />
+          <div className="ht-loader-enter inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 shadow-card">
+            <HuluTeraLogo variant="badge" animated className="h-7 w-7 rounded-lg" />
             <span
               className="font-display text-xs font-bold tracking-tight text-brand"
               translate="no"

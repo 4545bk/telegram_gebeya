@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import {
@@ -23,13 +24,19 @@ export function MobileCategories({
   onClose,
 }: MobileCategoriesProps) {
   const { locale, t } = useLanguage();
-  const [active, setActive] = useState(initialGroup);
+  const searchParams = useSearchParams();
+  const queryGroup = onClose ? null : searchParams.get("group");
+  const resolvedInitial =
+    queryGroup && CATEGORIES.some((g) => g.slug === queryGroup)
+      ? queryGroup
+      : initialGroup;
+  const [active, setActive] = useState(resolvedInitial);
 
   useEffect(() => {
-    if (initialGroup && CATEGORIES.some((g) => g.slug === initialGroup)) {
-      setActive(initialGroup);
+    if (resolvedInitial && CATEGORIES.some((g) => g.slug === resolvedInitial)) {
+      setActive(resolvedInitial);
     }
-  }, [initialGroup]);
+  }, [resolvedInitial]);
 
   const group = CATEGORIES.find((g) => g.slug === active) ?? CATEGORIES[0];
   const visible = group.subs.filter(

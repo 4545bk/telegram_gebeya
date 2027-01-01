@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   Briefcase,
   ChevronRight,
@@ -113,11 +113,13 @@ export function CategoryMegaMenu({
       }}
     >
       {mobileStats && (
-        <MobileCategories
-          stats={mobileStats}
-          initialGroup={mobileInitialGroup}
-          onClose={onClose}
-        />
+        <Suspense fallback={null}>
+          <MobileCategories
+            stats={mobileStats}
+            initialGroup={mobileInitialGroup}
+            onClose={onClose}
+          />
+        </Suspense>
       )}
 
       <div

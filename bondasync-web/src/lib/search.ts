@@ -6,7 +6,9 @@ import {
 } from "./embeddings";
 import {
   loadCatalog,
+  loadCatalogEmbeddings,
   normalizePostType,
+  stripClientItem,
   type CatalogItem,
   type Category,
   type PostType,
@@ -621,12 +623,19 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   const explicitTextQuery = Boolean(rawQ && EXPLICIT_TEXT_SECTOR_QUERY_REGEX.test(rawQ));
   const shoppingDefaultMode = !shopScope && !sector && !explicitTextQuery;
 
-  // Phase 3: Hybrid BGE-M3 multilingual vector search (zero overhead if unconfigured or no vectors indexed yet)
-  const hasAnyEmbeddings =
-    rawQ.length >= 3 &&
-    isVectorSearchConfigured() &&
-    allItems.some((item) => Array.isArray(item.embedding) && item.embedding.length > 0);
-  const queryVector = hasAnyEmbeddings ? await embedQueryVector(rawQ) : null;
+  // Phase 3: Hybrid BGE-M3 multilingual vector search (lazily loaded ONLY on text queries so browse pages stay 0-overhead!)
+  let queryVector: number[] | null = null;
+  let embeddingsMap: Map<string, number[]> | null = null;
+  if (rawQ.length >= 3 && isVectorSearchConfigured()) {
+    const [vec, map] = await Promise.all([
+      embedQueryVector(rawQ),
+      loadCatalogEmbeddings(1200),
+    ]);
+    if (vec && map.size > 0) {
+      queryVector = vec;
+      embeddingsMap = map;
+    }
+  }
 
   for (const item of allItems) {
     const itemSector = item.postType ?? "product";
@@ -660,8 +669,9 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
 
     let score = scoreItem(item, tokenGroups, nowMs);
     const semanticBoost = rawQ ? scoreSemanticIntent(item, rawQ) : 0;
+    const itemEmbedding = embeddingsMap?.get(item.id) ?? item.embedding;
     const vectorBoost = queryVector
-      ? scoreVectorSimilarity(item.embedding, queryVector)
+      ? scoreVectorSimilarity(itemEmbedding, queryVector)
       : 0;
     const combinedSemantic = semanticBoost + vectorBoost;
     if (score < 0) {
@@ -748,7 +758,9 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const safePage = Math.min(Math.floor(cursor / limit) + 1, totalPages);
   const safeCursor = (safePage - 1) * limit;
-  const pageItems = ordered.slice(safeCursor, safeCursor + limit).map((entry) => entry.item);
+  const pageItems = ordered
+    .slice(safeCursor, safeCursor + limit)
+    .map((entry) => stripClientItem(entry.item));
   const nextCursor =
     safeCursor + pageItems.length < total ? safeCursor + pageItems.length : null;
 

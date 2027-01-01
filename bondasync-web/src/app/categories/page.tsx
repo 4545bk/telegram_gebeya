@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { MobileCategories } from "@/components/mobile/MobileCategories";
@@ -10,7 +11,7 @@ import {
 } from "@/lib/categories";
 import { loadCatalog } from "@/lib/listings";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Categories — HuluTera (ሁሉ ተራ)",
@@ -18,20 +19,7 @@ export const metadata: Metadata = {
     "Browse phones, fashion, shoes, electronics, cars, home goods, and beauty listings synced live from verified Ethiopian Telegram shops.",
 };
 
-interface CategoriesPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}
-
-export default async function CategoriesPage({
-  searchParams,
-}: CategoriesPageProps) {
-  const sp = await searchParams;
-  const rawGroup = Array.isArray(sp.group) ? sp.group[0] : sp.group;
-  const initialGroup =
-    rawGroup && CATEGORIES.some((g) => g.slug === rawGroup)
-      ? rawGroup
-      : "fashion";
-
+export default async function CategoriesPage() {
   const catalog = await loadCatalog();
   const stats = buildMobileCategoryStats(catalog.items);
 
@@ -41,7 +29,9 @@ export default async function CategoriesPage({
 
       <main id="main-content">
         {/* Mobile 2-pane visual category directory (< 768px) */}
-        <MobileCategories stats={stats} initialGroup={initialGroup} />
+        <Suspense fallback={null}>
+          <MobileCategories stats={stats} />
+        </Suspense>
 
         {/* Desktop category directory (>= 768px) */}
         <div className="mx-auto hidden max-w-[1680px] px-6 py-8 md:block lg:px-8">

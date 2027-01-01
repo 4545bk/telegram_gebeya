@@ -23,6 +23,9 @@ export async function getMongoDb(): Promise<Db | null> {
     const client = new MongoClient(uri, {
       serverSelectionTimeoutMS: 8000,
       connectTimeoutMS: 8000,
+      maxPoolSize: 10,
+      minPoolSize: 1,
+      compressors: ["zlib"],
     });
     globalThis.__bondasyncMongoPromise = client.connect().catch((err) => {
       globalThis.__bondasyncMongoPromise = undefined;

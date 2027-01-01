@@ -10,7 +10,7 @@ import { ETHIOPIAN_CITIES } from "@/lib/cities";
 import type { Category } from "@/lib/listings";
 import { searchCatalog } from "@/lib/search";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 interface CityPageProps {
   params: Promise<{ slug: string }>;

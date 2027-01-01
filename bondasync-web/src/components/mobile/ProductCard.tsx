@@ -14,7 +14,13 @@ export function formatMobilePrice(
     : `${price.toLocaleString("en-US")} ETB`;
 }
 
-export function MobileProductCard({ p }: { p: CardProduct }) {
+export function MobileProductCard({
+  p,
+  priority = false,
+}: {
+  p: CardProduct;
+  priority?: boolean;
+}) {
   const { locale, t } = useLanguage();
 
   return (
@@ -26,6 +32,7 @@ export function MobileProductCard({ p }: { p: CardProduct }) {
             alt={p.title}
             fill
             sizes="50vw"
+            priority={priority}
             className="object-cover"
           />
         ) : (

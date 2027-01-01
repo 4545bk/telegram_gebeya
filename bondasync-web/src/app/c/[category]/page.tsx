@@ -9,7 +9,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import type { Category } from "@/lib/listings";
 import { searchCatalog } from "@/lib/search";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 const ALL_CATEGORIES = Object.keys(CATEGORY_META) as Category[];
 const SEO_CATEGORIES: Category[] = ALL_CATEGORIES.filter((c) => c !== "other");

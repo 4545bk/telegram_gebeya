@@ -50,10 +50,16 @@ function catalogItemToCard(item: CatalogItem): CardProduct {
   };
 }
 
-const MobileGrid = ({ items }: { items: CardProduct[] }) => (
+const MobileGrid = ({
+  items,
+  prioritizeFirst = false,
+}: {
+  items: CardProduct[];
+  prioritizeFirst?: boolean;
+}) => (
   <div className="grid grid-cols-2 gap-x-2.5 gap-y-3.5 px-3.5">
-    {items.map((p) => (
-      <MobileProductCard key={p.id} p={p} />
+    {items.map((p, idx) => (
+      <MobileProductCard key={p.id} p={p} priority={prioritizeFirst && idx < 4} />
     ))}
   </div>
 );
@@ -229,7 +235,7 @@ export function MobileHome({
         <span className="shrink-0 border-b-[3px] border-brand py-2.5 font-bold text-ink">
           {t("mobileProducts")}
         </span>
-        <Link href="/shops" className="shrink-0 py-2.5 text-ink">
+        <Link href="/shops" prefetch className="shrink-0 py-2.5 text-ink">
           {t("mobileVerifiedShops")}
         </Link>
         <Link
@@ -265,6 +271,7 @@ export function MobileHome({
           <Link
             key={href}
             href={href}
+            prefetch
             className="flex min-w-0 flex-col items-center gap-1 text-center text-[11px] font-semibold tracking-tight text-ink"
           >
             <span className="flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-brand">
@@ -305,7 +312,7 @@ export function MobileHome({
 
       {activeFeedItems.length > 0 ? (
         <div className={feedLoading ? "opacity-70 transition-opacity" : ""}>
-          <MobileGrid items={activeFeedItems} />
+          <MobileGrid items={activeFeedItems} prioritizeFirst />
         </div>
       ) : (
         <div className="mx-3.5 rounded-2xl border border-line bg-surface p-4 text-center">
