@@ -1,4 +1,4 @@
-// Verified public Ethiopian Telegram channels (81 active handles across ALL sectors).
+// Verified public Ethiopian Telegram channels (139 active handles across ALL sectors).
 // Accepted formats: "handle", "@handle", "https://t.me/handle", "https://t.me/s/handle"
 export const DEFAULT_CHANNELS: string[] = [
   // Jobs & Vacancies
@@ -28,7 +28,7 @@ export const DEFAULT_CHANNELS: string[] = [
   // Books & Stationery
   "derasiwbookstore",
 
-  // Phones, Computers & Electronics
+  // Phones, Computers, TVs, Cameras & Electronics
   "gojogebeya",
   "electronicsworld12",
   "phoenixstore00",
@@ -37,13 +37,51 @@ export const DEFAULT_CHANNELS: string[] = [
   "abyssiniashop",
   "phones_and_laptops",
   "abstore11",
+  "blue_mobiles",
+  "zbmobile03",
+  "tomimobile1",
+  "yawkalmobile",
+  "amanmobiles",
+  "yabcomputer",
+  "alephmobile",
+  "kbmobiles",
+  "shega_mobile",
+  "electronicsmarket111",
+  "primemobile77",
+  "abrsh_store",
+  "mobilesmarket",
+  "besu90",
+  "novellelectronics",
+  "ibrotechelectronics",
+  "aktechnologeis",
 
   // Furniture & Home
   "sofacoverss",
+  "artisticfurniture13",
+  "serichannel",
+  "furnitureosman1",
+  "mikudanufurniture",
+  "emfurniture19",
+  "superfurnitureet",
+  "cmcphoenixfurniture",
+  "ramfurnituree",
+  "nidawoods",
+  "tahafurniture1",
 
-  // Cosmetics & Beauty
+  // Cosmetics, Perfumes & Beauty
   "hahuonlinecosmoshopping",
   "jhcosmetics",
+  "hukiceramide",
+  "ranibellerental",
+  "abirsh77",
+  "qualityhair",
+  "liyayiseral",
+  "shoppingworldn",
+  "abyssiniaaddisclothings",
+  "step_perfume_store",
+  "yoo_shopping",
+  "perfumebar025",
+  "daguperfume",
 
   // Cars & Auto
   "yikdemcarsales",
@@ -52,6 +90,28 @@ export const DEFAULT_CHANNELS: string[] = [
   "rideaddis",
   "car_for_sale_in_addis",
   "cars1sales",
+  "netsi_car",
+  "abenezercarhub",
+  "bini_cars83",
+  "ardicarmarket",
+  "theelitegroupet",
+  "naticarmarket",
+
+  // Shoes & Footwear Brands
+  "geze205",
+  "zufashion2",
+  "crownshoes1",
+  "empiresho",
+  "abesaless",
+  "fafibrandtorshen",
+  "ethiozara",
+  "negadiras2030",
+  "farisbrand",
+  "amaziya_collection",
+  "adore_clothig_store",
+  "legacybrand22",
+  "redone34",
+  "buki_1209",
 
   // Fashion, Clothing, Bags, Shoes & Thrift
   "nadibondaclothe",
