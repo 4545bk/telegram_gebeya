@@ -41,7 +41,7 @@ import {
   normalizeAndQuantizeEmbedding,
   scoreVectorSimilarity,
 } from "./embeddings";
-import { rankPersonalizedFeed } from "./feed";
+import { computeCentroidVector, rankPersonalizedFeed } from "./feed";
 import type { CatalogItem } from "./listings";
 import {
   createMerchantMagicToken,
@@ -49,6 +49,11 @@ import {
   verifyMerchantMagicToken,
   verifyMerchantSessionToken,
 } from "./merchant-auth";
+import {
+  computeFairPriceMeter,
+  extractPriceClusterKey,
+  findCrossShopMatches,
+} from "./price-intel";
 import { buildProductPageJsonLd } from "./product-schema";
 import {
   buildBuyerContactLink,
@@ -973,5 +978,52 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
       postedAt: -1,
     });
     expect(buildMongoSortSpec("newest", false)).toEqual({ postedAt: -1, messageId: -1 });
+  });
+
+  it("computes model-level Fair Market ETB Price Meters, cross-shop comparisons, and vector Taste Centroids (Stage 3)", () => {
+    expect(
+      extractPriceClusterKey({
+        title: "Clean iPhone 15 Pro Max 256GB Bole",
+        brand: "Apple",
+        category: "phones",
+      }).label
+    ).toBe("iPhone 15 Pro Max");
+
+    const pool = [
+      makeItem({ id: "p-1", channel: "shop_a", title: "iPhone 13 128GB Clean", category: "phones", brand: "Apple", priceETB: 48000 }),
+      makeItem({ id: "p-2", channel: "shop_b", title: "iPhone 13 128GB Box", category: "phones", brand: "Apple", priceETB: 58000 }),
+      makeItem({ id: "p-3", channel: "shop_c", title: "iPhone 13 256GB", category: "phones", brand: "Apple", priceETB: 60000 }),
+      makeItem({ id: "p-4", channel: "shop_d", title: "iPhone 13 128GB Sealed", category: "phones", brand: "Apple", priceETB: 64000 }),
+      makeItem({ id: "p-5", channel: "shop_e", title: "iPhone 13 Silicone Case", category: "phones", brand: "Apple", priceETB: 800 }),
+    ];
+
+    const dealMeter = computeFairPriceMeter(pool[0]!, pool);
+    expect(dealMeter?.scopeKind).toBe("model");
+    expect(dealMeter?.verdict).toBe("great_deal");
+    expect(dealMeter?.sampleCount).toBe(5);
+
+    const comps = findCrossShopMatches(pool[1]!, pool, 4);
+    expect(comps.map((c) => c.channel)).toEqual(["shop_a", "shop_c", "shop_d"]);
+    expect(comps[0]?.priceETB).toBe(48000); // sorted lowest ETB first; 800 ETB case excluded!
+
+    // Vector Taste Centroid lifts semantically matching unseen items in For You
+    const centroid = computeCentroidVector([
+      [1, 0, 0],
+      [1, 0, 0],
+    ]);
+    expect(centroid).toEqual([1, 0, 0]);
+
+    const vecPool = [
+      makeItem({ id: "v-seed", channel: "s0", title: "Viewed Item", embedding: [1, 0, 0] }),
+      makeItem({ id: "v-match", channel: "s1", title: "Matching Style", embedding: [0.98, 0.2, 0] }),
+      makeItem({ id: "v-other", channel: "s2", title: "Unrelated Style", embedding: [0, 0, 1] }),
+    ];
+    const ranked = rankPersonalizedFeed(
+      vecPool,
+      { recentItemIds: ["v-seed"] },
+      "for_you",
+      3
+    );
+    expect(ranked[0]?.item.id).toBe("v-match");
   });
 });

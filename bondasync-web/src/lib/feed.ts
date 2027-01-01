@@ -1,6 +1,44 @@
-import { loadCatalog, type CatalogItem, type Category, type PostType } from "./listings";
+import {
+  loadCatalog,
+  loadCatalogEmbeddings,
+  stripClientItem,
+  type CatalogItem,
+  type Category,
+  type PostType,
+} from "./listings";
 import { parseViewsCount } from "./search";
+import { cosineSimilarity } from "./semantic";
 import type { TasteProfile } from "./taste";
+
+/**
+ * Stage 3: Computes an L2-normalized centroid vector across a buyer's recently viewed/saved
+ * item embeddings so the `For You` feed learns subtle style/model preferences automatically.
+ */
+export function computeCentroidVector(vectors: number[][]): number[] | null {
+  const valid = vectors.filter((v) => Array.isArray(v) && v.length > 0);
+  if (valid.length === 0) return null;
+  const dims = valid[0]!.length;
+  const sum = new Array<number>(dims).fill(0);
+  let count = 0;
+
+  for (const vec of valid) {
+    if (vec.length !== dims) continue;
+    count += 1;
+    for (let i = 0; i < dims; i += 1) {
+      sum[i] += vec[i]!;
+    }
+  }
+  if (count === 0) return null;
+
+  let normSq = 0;
+  for (let i = 0; i < dims; i += 1) {
+    sum[i] /= count;
+    normSq += sum[i]! * sum[i]!;
+  }
+  const norm = Math.sqrt(normSq);
+  if (norm === 0) return null;
+  return sum.map((v) => v / norm);
+}
 
 export type FeedMode = "for_you" | "trending" | "following";
 
@@ -42,7 +80,8 @@ export function rankPersonalizedFeed(
   taste: Partial<TasteProfile> | null | undefined,
   mode: FeedMode,
   limit = 12,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  embeddingsMap?: Map<string, number[]> | null
 ): FeedItem[] {
   const followedSet = new Set(
     (taste?.followedChannels ?? []).map((c) => c.toLowerCase())
@@ -51,10 +90,24 @@ export function rankPersonalizedFeed(
   const categoryWeights = taste?.categories ?? {};
   const locationWeights = taste?.locations ?? {};
   const priceAnchor = taste?.priceAnchorETB ?? null;
+  const recentItemIds = new Set(taste?.recentItemIds ?? []);
+
+  // Build buyer's Stage 3 vector taste centroid from recently viewed/saved items
+  let tasteCentroid: number[] | null = null;
+  if (recentItemIds.size > 0 && mode === "for_you") {
+    const seedVectors: number[][] = [];
+    for (const id of recentItemIds) {
+      const vec = embeddingsMap?.get(id) ?? pool.find((i) => i.id === id)?.embedding;
+      if (Array.isArray(vec) && vec.length > 0) seedVectors.push(vec);
+    }
+    tasteCentroid = computeCentroidVector(seedVectors);
+  }
+
   const hasTaste =
     followedSet.size > 0 ||
     Object.keys(sectorWeights).length > 0 ||
-    Object.keys(categoryWeights).length > 0;
+    Object.keys(categoryWeights).length > 0 ||
+    tasteCentroid !== null;
 
   const activePool = pool.filter((item) => {
     if (item.status !== "available") return false;
@@ -114,8 +167,27 @@ export function rankPersonalizedFeed(
       }
     }
 
+    // Stage 3: Vector similarity boost against buyer's rolling BGE-M3 taste centroid
+    let vectorTasteBoost = 0;
+    if (tasteCentroid && !recentItemIds.has(item.id)) {
+      const itemVec = embeddingsMap?.get(item.id) ?? item.embedding;
+      if (Array.isArray(itemVec) && itemVec.length === tasteCentroid.length) {
+        const sim = cosineSimilarity(itemVec, tasteCentroid);
+        if (sim >= 0.45) {
+          vectorTasteBoost = Math.min(24, Math.round((sim - 0.4) * 42));
+        }
+      }
+    }
+
     const total =
-      sectorAff + catAff + locAff + followBoost + priceBoost + engagement + freshness;
+      sectorAff +
+      catAff +
+      locAff +
+      followBoost +
+      priceBoost +
+      vectorTasteBoost +
+      engagement +
+      freshness;
 
     // UI-1.4: Silent cross-store ranking — only show real quantitative discount pills (zero "Because you browse" chatter)
     const reason = item.priceDropPercent
@@ -155,13 +227,29 @@ export async function generateDiscoveryFeed(
   taste?: Partial<TasteProfile> | null,
   limit = 12
 ): Promise<FeedResponse> {
-  const { items } = await loadCatalog();
-  const ranked = rankPersonalizedFeed(items, taste, mode, limit);
+  const wantsVectorTaste =
+    mode === "for_you" && (taste?.recentItemIds?.length ?? 0) > 0;
+  const [{ items }, embeddingsMap] = await Promise.all([
+    loadCatalog(),
+    wantsVectorTaste ? loadCatalogEmbeddings(700) : Promise.resolve(null),
+  ]);
+  const ranked = rankPersonalizedFeed(
+    items,
+    taste,
+    mode,
+    limit,
+    Date.now(),
+    embeddingsMap
+  ).map((entry) => ({
+    ...entry,
+    item: stripClientItem(entry.item),
+  }));
   const personalized =
     mode === "for_you" &&
     Boolean(
       taste &&
         ((taste.followedChannels?.length ?? 0) > 0 ||
+          (taste.recentItemIds?.length ?? 0) > 0 ||
           Object.keys(taste.categories ?? {}).length > 0 ||
           Object.keys(taste.sectors ?? {}).length > 0)
     );

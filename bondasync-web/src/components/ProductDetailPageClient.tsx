@@ -33,6 +33,7 @@ import {
 } from "@/lib/caption-parser";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, ShopSummary } from "@/lib/listings";
+import type { CrossShopMatch, FairPriceMeter } from "@/lib/price-intel";
 import { recordRecentlyViewed } from "@/lib/recently-viewed";
 import { recordItemTasteSignal } from "@/lib/taste";
 import { haptic, openExternal } from "@/lib/telegram";
@@ -49,6 +50,7 @@ import { Dialog } from "./Dialog";
 import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
 import { ProductGallery } from "./mobile/ProductGallery";
+import { PriceIntelligenceCard } from "./PriceIntelligenceCard";
 import { useLanguage } from "./LanguageProvider";
 import { MakeOfferModal } from "./MakeOfferModal";
 import { ProductCard } from "./ProductCard";
@@ -59,12 +61,16 @@ interface ProductDetailPageClientProps {
   item: CatalogItem;
   shop: ShopSummary | null;
   similarItems: CatalogItem[];
+  priceMeter?: FairPriceMeter | null;
+  crossShopMatches?: CrossShopMatch[];
 }
 
 export function ProductDetailPageClient({
   item,
   shop,
   similarItems,
+  priceMeter = null,
+  crossShopMatches = [],
 }: ProductDetailPageClientProps) {
   const { locale, t } = useLanguage();
   const { isSaved, toggleSave } = useWatchlist();
@@ -525,6 +531,17 @@ export function ProductDetailPageClient({
             </div>
           )}
 
+          {/* Stage 3: Fair Market Price Meter + Cross-Shop ETB Comparison */}
+          {(priceMeter || crossShopMatches.length > 0) && (
+            <div className="mt-4">
+              <PriceIntelligenceCard
+                priceMeter={priceMeter}
+                crossShopMatches={crossShopMatches}
+                currentPriceETB={item.priceETB}
+              />
+            </div>
+          )}
+
           {/* 7. Details: structured Key:Value Specification Box */}
           <section
             id="product-details-section"
@@ -947,6 +964,15 @@ export function ProductDetailPageClient({
                     {item.size}
                   </span>
                 </div>
+              )}
+
+              {/* Stage 3: Fair Market Price Meter + Cross-Shop ETB Comparison */}
+              {(priceMeter || crossShopMatches.length > 0) && (
+                <PriceIntelligenceCard
+                  priceMeter={priceMeter}
+                  crossShopMatches={crossShopMatches}
+                  currentPriceETB={item.priceETB}
+                />
               )}
 
               {/* Alibaba Key Attributes: 6 major specs + compact 3-col micro-grid for extra specs */}

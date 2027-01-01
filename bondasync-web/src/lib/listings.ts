@@ -7,7 +7,13 @@ import {
   setCachedJson,
 } from "./cache";
 import { getMongoDb } from "./mongo";
-import { annotateMarketDeals } from "./price-intel";
+import {
+  annotateMarketDeals,
+  computeFairPriceMeter,
+  findCrossShopMatches,
+  type CrossShopMatch,
+  type FairPriceMeter,
+} from "./price-intel";
 import { readLocalOverrides } from "./store-actions";
 import { computeChannelTrustScore, type TrustTier } from "./trust";
 
@@ -901,6 +907,8 @@ export interface ProductDetailResult {
   item: CatalogItem | null;
   shop: ShopSummary | null;
   similarItems: CatalogItem[];
+  priceMeter?: FairPriceMeter | null;
+  crossShopMatches?: CrossShopMatch[];
   dataSource: "mongodb" | "json";
 }
 
@@ -960,10 +968,14 @@ export async function loadProductWithSimilar(
       const similarItems = pickSimilarItems(cachedItem, warmCatalog.items, 8).map(
         stripClientItem
       );
+      const priceMeter = computeFairPriceMeter(cachedItem, warmCatalog.items);
+      const crossShopMatches = findCrossShopMatches(cachedItem, warmCatalog.items, 4);
       return {
         item: stripClientItem(cachedItem),
         shop: cachedShop,
         similarItems,
+        priceMeter,
+        crossShopMatches,
         dataSource: warmCatalog.dataSource,
       };
     }
@@ -1072,11 +1084,15 @@ export async function loadProductWithSimilar(
         ).values()
       );
       const similarItems = pickSimilarItems(item, combinedPool, 6).map(stripClientItem);
+      const priceMeter = computeFairPriceMeter(item, combinedPool);
+      const crossShopMatches = findCrossShopMatches(item, combinedPool, 4);
 
       return {
         item,
         shop: shopSummary,
         similarItems,
+        priceMeter,
+        crossShopMatches,
         dataSource: "mongodb",
       };
     } catch (error) {
@@ -1098,11 +1114,15 @@ export async function loadProductWithSimilar(
 
   const shop = catalog.shops.find((s) => s.channel === channel) ?? null;
   const similarItems = pickSimilarItems(item, catalog.items, 6);
+  const priceMeter = computeFairPriceMeter(item, catalog.items);
+  const crossShopMatches = findCrossShopMatches(item, catalog.items, 4);
 
   return {
     item,
     shop,
     similarItems,
+    priceMeter,
+    crossShopMatches,
     dataSource: catalog.dataSource,
   };
 }

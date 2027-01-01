@@ -12,6 +12,8 @@ export interface TasteProfile {
   followedChannels: string[];
   priceAnchorETB: number | null;
   recentSearches: string[];
+  /** Rolling last 8 viewed/saved/clicked item IDs for Stage 3 BGE-M3 vector taste centroid */
+  recentItemIds?: string[];
   signalCount: number;
 }
 
@@ -22,6 +24,7 @@ export const EMPTY_TASTE_PROFILE: TasteProfile = {
   followedChannels: [],
   priceAnchorETB: null,
   recentSearches: [],
+  recentItemIds: [],
   signalCount: 0,
 };
 
@@ -46,6 +49,11 @@ function sanitizeTaste(raw: unknown): TasteProfile {
     recentSearches: Array.isArray(obj.recentSearches)
       ? obj.recentSearches
           .filter((s): s is string => typeof s === "string" && s.length > 0)
+          .slice(0, 8)
+      : [],
+    recentItemIds: Array.isArray(obj.recentItemIds)
+      ? obj.recentItemIds
+          .filter((id): id is string => typeof id === "string" && id.length >= 3)
           .slice(0, 8)
       : [],
     signalCount:
@@ -97,7 +105,9 @@ function bumpMap<K extends string>(
 }
 
 export function recordItemTasteSignal(
-  item: Pick<CatalogItem, "postType" | "category" | "location" | "priceETB">,
+  item: Pick<CatalogItem, "postType" | "category" | "location" | "priceETB"> & {
+    id?: string;
+  },
   weight: "view" | "save" | "click" = "view"
 ): void {
   const delta = weight === "click" ? 6 : weight === "save" ? 5 : 2;
@@ -120,12 +130,18 @@ export function recordItemTasteSignal(
     );
   }
 
+  const existingIds = current.recentItemIds ?? [];
+  const nextRecentIds = item.id
+    ? [item.id, ...existingIds.filter((id) => id !== item.id)].slice(0, 8)
+    : existingIds;
+
   writeTasteProfile({
     ...current,
     sectors: bumpMap(current.sectors, sector, delta),
     categories: bumpMap(current.categories, item.category, delta),
     locations: nextLocations,
     priceAnchorETB: nextPriceAnchor,
+    recentItemIds: nextRecentIds,
     signalCount: current.signalCount + 1,
   });
 }

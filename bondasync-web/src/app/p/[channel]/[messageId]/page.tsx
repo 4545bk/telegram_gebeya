@@ -73,10 +73,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     notFound();
   }
 
-  const { item, shop, similarItems } = await loadProductWithSimilar(
-    normalizedChannel,
-    parsedId
-  );
+  const { item, shop, similarItems, priceMeter, crossShopMatches } =
+    await loadProductWithSimilar(normalizedChannel, parsedId);
 
   if (!item) {
     notFound();
@@ -95,6 +93,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         item={item}
         shop={shop}
         similarItems={similarItems}
+        priceMeter={priceMeter ?? null}
+        crossShopMatches={crossShopMatches ?? []}
       />
       <SiteFooter note="Direct checkout happens with the merchant on Telegram. HuluTera indexes public Ethiopian channels." />
     </div>
