@@ -289,9 +289,9 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
         </div>
       </div>
 
-      {/* Tier 2: Full-Width Crisp White Sub-Navigation Bar (Alibaba proportion) */}
+      {/* Tier 2: Full-Width Crisp White Sub-Navigation Bar (Desktop & Tablet >= 768px only) */}
       {!compact && (
-        <div className="border-b border-line bg-surface/95 backdrop-blur-md">
+        <div className="hidden border-b border-line bg-surface/95 backdrop-blur-md md:block">
           <div className="no-scrollbar mx-auto flex h-10 w-full items-center justify-between gap-4 overflow-x-auto px-4 text-xs sm:px-7 lg:px-12 xl:px-14">
             <nav
               aria-label="Primary marketplace navigation"

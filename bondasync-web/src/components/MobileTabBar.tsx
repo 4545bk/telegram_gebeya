@@ -13,7 +13,7 @@ export function MobileTabBar() {
 
   const tabs = [
     { href: "/", label: t("tabHome"), Icon: Home },
-    { href: "/#catalog-section", label: t("tabCategories"), Icon: LayoutGrid },
+    { href: "/categories", label: t("tabCategories"), Icon: LayoutGrid },
     { href: "/trending", label: t("tabDeals"), Icon: Flame },
     { href: "/merchant", label: t("tabSell"), Icon: Store },
   ];

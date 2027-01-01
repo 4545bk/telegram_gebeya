@@ -6,6 +6,12 @@ import {
   decodeAlertStartPayload,
   encodeAlertStartPayload,
 } from "./alert-deeplink";
+import {
+  CATEGORIES,
+  buildMobileCategoryHref,
+  buildMobileCategoryStats,
+  mapItemToMobileCategoryKey,
+} from "./categories";
 import { clearMemoryCache, getCachedJson, setCachedJson } from "./cache";
 import {
   buildSellerDmUrl,
@@ -836,5 +842,37 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(dmUrl).toContain("https://t.me/nahom_bn?text=");
     expect(decodeURIComponent(dmUrl)).toContain("How much is");
     expect(decodeURIComponent(dmUrl)).toContain("via HuluTera");
+  });
+
+  it("maps existing listings into read-only mobile category slugs with unknowns under more/other", () => {
+    const polo = makeItem({ id: "m1", category: "fashion", title: "Lacoste Polo Shirt", images: ["https://cdn.hulutera.com/polo.webp"] });
+    const sneakers = makeItem({ id: "m2", category: "shoes", title: "Nike Air Force 1", images: ["https://cdn.hulutera.com/shoe.webp"] });
+    const phone = makeItem({ id: "m3", category: "phones", title: "iPhone 15 Pro", images: ["https://cdn.hulutera.com/phone.webp"] });
+    const laptop = makeItem({ id: "m4", category: "electronics", title: "Asus ROG Laptop", images: ["https://cdn.hulutera.com/laptop.webp"] });
+    const car = makeItem({ id: "m5", category: "cars", title: "Toyota Corolla 2018", images: ["https://cdn.hulutera.com/car.webp"] });
+    const sofa = makeItem({ id: "m6", category: "furniture", title: "L-Shape Sofa", images: ["https://cdn.hulutera.com/sofa.webp"] });
+    const perfume = makeItem({ id: "m7", category: "cosmetics", title: "Dior Sauvage Perfume", images: ["https://cdn.hulutera.com/perfume.webp"] });
+    const mystery = makeItem({ id: "m8", category: "other", title: "Vintage Collectible Box", images: ["https://cdn.hulutera.com/box.webp"] });
+    const job = makeItem({ id: "m9", category: "other", postType: "job", title: "Senior Engineer", images: [] });
+
+    expect(mapItemToMobileCategoryKey(polo)).toBe("fashion/polo-shirts");
+    expect(mapItemToMobileCategoryKey(sneakers)).toBe("shoes/sneakers");
+    expect(mapItemToMobileCategoryKey(phone)).toBe("phones/smartphones");
+    expect(mapItemToMobileCategoryKey(laptop)).toBe("electronics/laptops");
+    expect(mapItemToMobileCategoryKey(car)).toBe("cars/cars");
+    expect(mapItemToMobileCategoryKey(sofa)).toBe("home/furniture");
+    expect(mapItemToMobileCategoryKey(perfume)).toBe("beauty/perfume");
+    expect(mapItemToMobileCategoryKey(mystery)).toBe("more/other");
+
+    const stats = buildMobileCategoryStats([polo, sneakers, phone, laptop, car, sofa, perfume, mystery, job]);
+    expect(stats["fashion/polo-shirts"]?.count).toBe(1);
+    expect(stats["fashion/polo-shirts"]?.image).toBe("https://cdn.hulutera.com/polo.webp");
+    expect(stats["more/other"]?.count).toBe(1); // job excluded cleanly
+    expect(stats["fashion/dresses"]).toBeUndefined();
+
+    const homeGroup = CATEGORIES.find((g) => g.slug === "home")!;
+    const furnSub = homeGroup.subs.find((s) => s.slug === "furniture")!;
+    expect(buildMobileCategoryHref(homeGroup)).toBe("/c/home");
+    expect(buildMobileCategoryHref(homeGroup, furnSub)).toBe("/c/furniture");
   });
 });

@@ -11,9 +11,11 @@ import {
   X,
 } from "lucide-react";
 import { getCategoryLabel } from "@/lib/i18n";
+import type { MobileCategoryStats } from "@/lib/categories";
 import type { Category } from "@/lib/listings";
 import { CATEGORY_META } from "./categories";
 import { useLanguage } from "./LanguageProvider";
+import { MobileCategories } from "./mobile/MobileCategories";
 
 export interface MegaMenuTile {
   label: string;
@@ -51,6 +53,7 @@ interface CategoryMegaMenuProps {
   initialCategory?: string;
   onClose: () => void;
   showcase: CategoryShowcaseData;
+  mobileStats?: MobileCategoryStats;
 }
 
 export function CategoryMegaMenu({
@@ -58,6 +61,7 @@ export function CategoryMegaMenu({
   initialCategory = "for_you",
   onClose,
   showcase,
+  mobileStats,
 }: CategoryMegaMenuProps) {
   const { locale } = useLanguage();
   const [activeKey, setActiveKey] = useState<string>(initialCategory);
@@ -89,17 +93,38 @@ export function CategoryMegaMenu({
       : "Categories for you"
     : getCategoryLabel(activeKey as Category, locale);
 
+  const mobileInitialGroup =
+    initialCategory === "cosmetics"
+      ? "beauty"
+      : initialCategory === "furniture"
+        ? "home"
+        : initialCategory === "for_you" || initialCategory === "other" || initialCategory === "toys"
+          ? "fashion"
+          : initialCategory;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Browse categories"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-0 backdrop-blur-xs sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-0 backdrop-blur-xs md:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex h-dvh w-full max-w-5xl flex-col overflow-hidden bg-surface shadow-card sm:h-[620px] sm:flex-row sm:rounded-3xl sm:border sm:border-line">
+      {mobileStats && (
+        <MobileCategories
+          stats={mobileStats}
+          initialGroup={mobileInitialGroup}
+          onClose={onClose}
+        />
+      )}
+
+      <div
+        className={`${
+          mobileStats ? "hidden md:flex" : "flex"
+        } h-dvh w-full max-w-5xl flex-col overflow-hidden bg-surface shadow-card sm:h-[620px] sm:flex-row sm:rounded-3xl sm:border sm:border-line`}
+      >
         {/* Left Category Rail (Alibaba style) */}
         <aside className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-line bg-surface-2 p-2 sm:w-64 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3">
           <button

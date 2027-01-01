@@ -48,6 +48,7 @@ import { useCompare } from "./CompareProvider";
 import { Dialog } from "./Dialog";
 import { FollowButton } from "./FollowButton";
 import { ImageLightbox } from "./ImageLightbox";
+import { ProductGallery } from "./mobile/ProductGallery";
 import { useLanguage } from "./LanguageProvider";
 import { MakeOfferModal } from "./MakeOfferModal";
 import { ProductCard } from "./ProductCard";
@@ -72,7 +73,6 @@ export function ProductDetailPageClient({
   const comparing = isComparing(item.id);
 
   const [photoIdx, setPhotoIdx] = useState(0);
-  const [mobilePhotoIdx, setMobilePhotoIdx] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
   const [hoverZoom, setHoverZoom] = useState<{ active: boolean; x: number; y: number }>({
     active: false,
@@ -383,8 +383,8 @@ export function ProductDetailPageClient({
         id="main-content"
         className="ios-enter mx-auto max-w-[1680px] px-3 pb-24 pt-3 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
       >
-        {/* ================= MOBILE AMAZON PRODUCT LAYOUT (< 640px) ================= */}
-        <div className="sm:hidden">
+        {/* ================= MOBILE PRODUCT LAYOUT (< 768px) ================= */}
+        <div className="md:hidden">
           {/* Sticky Section Tabs — appear after scrolling past the photos */}
           {showSectionTabs && (
             <nav
@@ -436,99 +436,45 @@ export function ProductDetailPageClient({
             {item.title}
           </h1>
 
-          {/* 3. Photos: full width, swipe, dots underneath + 4. Save & Share right of dots */}
-          <div className="-mx-3 mt-2">
-            <div
-              onScroll={(e) => {
-                const w = e.currentTarget.clientWidth;
-                if (w > 0) {
-                  setMobilePhotoIdx(Math.round(e.currentTarget.scrollLeft / w));
-                }
-              }}
-              className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
-            >
-              {item.images.length > 0 ? (
-                item.images.map((src, n) => (
-                  <button
-                    key={src}
-                    type="button"
-                    onClick={() => {
-                      setPhotoIdx(n);
-                      setLightboxOpen(true);
-                    }}
-                    className="relative aspect-[3/4] w-full shrink-0 snap-center bg-surface-2"
-                  >
-                    {failedImages[n] ? (
-                      <span className="flex h-full w-full items-center justify-center text-xs text-ink-3">
-                        No photo
-                      </span>
-                    ) : (
-                      <img
-                        src={src}
-                        alt={`${item.title}, photo ${n + 1}`}
-                        referrerPolicy="no-referrer"
-                        onError={() =>
-                          setFailedImages((prev) => ({ ...prev, [n]: true }))
-                        }
-                        className="h-full w-full object-cover"
-                      />
-                    )}
-                    {isSold && n === 0 && (
-                      <span
-                        className="absolute left-3 top-3 rounded bg-ink px-2.5 py-1 text-xs font-semibold text-surface"
-                        lang="am"
-                      >
-                        ተሽጧል
-                      </span>
-                    )}
-                  </button>
-                ))
-              ) : (
-                <div className="flex aspect-[3/4] w-full items-center justify-center bg-surface-2 text-xs text-ink-3">
-                  No photo
-                </div>
-              )}
+          {/* 3. Photos: full width swipeable ProductGallery + 4. Save & Share actions */}
+          <div className="-mx-3 mt-2 sm:-mx-6">
+            <div className="md:hidden">
+              <ProductGallery
+                images={item.images}
+                title={item.title}
+                isSold={isSold}
+                onImageTap={(n) => {
+                  setPhotoIdx(n);
+                  setLightboxOpen(true);
+                }}
+              />
             </div>
 
-            {/* Dots centered + Save & Share icons on the right */}
+            {/* Sentinel for sticky section tabs + Save & Share icons */}
             <div
               ref={mobileGallerySentinelRef}
-              className="flex items-center justify-between px-3 py-2"
+              className="flex items-center justify-end gap-1 px-3 py-1"
             >
-              <div className="w-20" aria-hidden="true" />
-              <div className="flex items-center justify-center gap-2" aria-hidden="true">
-                {item.images.length > 1 &&
-                  item.images.map((src, n) => (
-                    <span
-                      key={src}
-                      className={`h-2 w-2 rounded-full ${
-                        n === mobilePhotoIdx ? "bg-ink" : "bg-line-strong"
-                      }`}
-                    />
-                  ))}
-              </div>
-              <div className="flex items-center justify-end gap-1">
-                <button
-                  type="button"
-                  aria-pressed={saved}
-                  onClick={() => toggleSave(item)}
-                  aria-label={saved ? t("savedItem") : t("saveItem")}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-2"
-                >
-                  <Bookmark
-                    className={`h-5 w-5 ${saved ? "fill-accent text-accent" : "text-ink"}`}
-                    aria-hidden="true"
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleNativeShare()}
-                  aria-label="Share listing"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-2"
-                >
-                  <Share2 className="h-5 w-5 text-ink" aria-hidden="true" />
-                </button>
-              </div>
+              <button
+                type="button"
+                aria-pressed={saved}
+                onClick={() => toggleSave(item)}
+                aria-label={saved ? t("savedItem") : t("saveItem")}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-2"
+              >
+                <Bookmark
+                  className={`h-5 w-5 ${saved ? "fill-accent text-accent" : "text-ink"}`}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleNativeShare()}
+                aria-label="Share listing"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-2"
+              >
+                <Share2 className="h-5 w-5 text-ink" aria-hidden="true" />
+              </button>
             </div>
           </div>
 
@@ -725,8 +671,8 @@ export function ProductDetailPageClient({
           </div>
         </div>
 
-        {/* ================= DESKTOP / TABLET 3-COLUMN ALIBABA×AMAZON LAYOUT (>= 640px) ================= */}
-        <div className="hidden sm:block">
+        {/* ================= DESKTOP / TABLET 3-COLUMN ALIBABA×AMAZON LAYOUT (>= 768px) ================= */}
+        <div className="hidden md:block">
           {/* Breadcrumb */}
           <nav
             aria-label="Breadcrumb"

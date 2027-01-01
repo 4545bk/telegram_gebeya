@@ -1,11 +1,15 @@
 import { CatalogBrowser, type InitialFilterState } from "@/components/CatalogBrowser";
 import type { CategoryShowcaseData, MegaMenuTile } from "@/components/CategoryMegaMenu";
 import { HomeShowcase } from "@/components/HomeShowcase";
+import { MobileHome } from "@/components/mobile/MobileHome";
+import type { CardProduct, CardShop } from "@/components/mobile/types";
 import { RecentlyViewedStrip } from "@/components/RecentlyViewedStrip";
 import { RetryButton } from "@/components/RetryButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { loadCatalog, type CatalogItem, type Category } from "@/lib/listings";
+import { buildMobileCategoryStats } from "@/lib/categories";
+import { rankPersonalizedFeed } from "@/lib/feed";
+import { loadCatalog, type CatalogItem, type Category, type ShopSummary } from "@/lib/listings";
 import { searchCatalog, type SortMode } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -148,6 +152,36 @@ function buildCategoryShowcase(allItems: CatalogItem[]): CategoryShowcaseData {
   return { forYou, byCategory, spotlight };
 }
 
+function toCardProduct(item: CatalogItem): CardProduct {
+  return {
+    id: item.id,
+    href: `/p/${encodeURIComponent(item.channel)}/${item.messageId}`,
+    title: item.title,
+    price: item.priceETB,
+    shop: `@${item.channel}`,
+    image: item.images[0] ?? null,
+  };
+}
+
+function toCardShop(shop: ShopSummary): CardShop {
+  const priceRange =
+    shop.minPriceETB !== null && shop.maxPriceETB !== null
+      ? `${shop.minPriceETB.toLocaleString("en-US")} – ${shop.maxPriceETB.toLocaleString("en-US")} ETB`
+      : undefined;
+  return {
+    handle: shop.channel,
+    href: `/s/${encodeURIComponent(shop.channel)}`,
+    available: shop.availableCount,
+    priceRange,
+  };
+}
+
+function selectTrendingMobileCards(items: CatalogItem[], maxCount = 6): CardProduct[] {
+  return rankPersonalizedFeed(items, null, "trending", maxCount).map((entry) =>
+    toCardProduct(entry.item)
+  );
+}
+
 interface HomePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
@@ -209,8 +243,20 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
   const categoryCount = facets.categories.length;
 
+  const filtersParam = pickStr(sp.filters).trim();
   const isLandingView =
     !q && sector === "all" && category === "all" && shop === "all" && page === 1;
+  const showMobileHome =
+    isLandingView &&
+    minPrice === null &&
+    maxPrice === null &&
+    !availableOnly &&
+    location === "all" &&
+    size === "all" &&
+    mode === "all" &&
+    !filtersParam &&
+    !dbError &&
+    facets.totalCatalogCount > 0;
   const freshDrops = isLandingView ? selectFreshDrops(fullCatalog.items, 12) : [];
   const priceDrops = isLandingView
     ? fullCatalog.items
@@ -224,6 +270,24 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         .slice(0, 8)
     : [];
   const showcase = buildCategoryShowcase(fullCatalog.items);
+  const mobileCategoryStats = buildMobileCategoryStats(fullCatalog.items);
+  const mobileForYou = showMobileHome
+    ? (freshDrops.length > 0 ? freshDrops : initialSearch.items)
+        .slice(0, 6)
+        .map(toCardProduct)
+    : [];
+  const mobileTrending = showMobileHome
+    ? selectTrendingMobileCards(fullCatalog.items, 6)
+    : [];
+  const mobileShops = showMobileHome
+    ? [...shops]
+        .sort((a, b) => b.availableCount - a.availableCount)
+        .slice(0, 8)
+        .map(toCardShop)
+    : [];
+  const mobileListings = showMobileHome
+    ? initialSearch.items.map(toCardProduct)
+    : [];
 
   const initialFilters: InitialFilterState = {
     q,
@@ -253,66 +317,84 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         id="main-content"
         className="mx-auto max-w-[1680px] px-3 pb-10 sm:px-6 lg:px-8"
       >
-        <HomeShowcase
-          shops={shops}
-          freshDrops={freshDrops}
-          priceDrops={priceDrops}
-          totalCatalogCount={facets.totalCatalogCount}
-          categoryCount={categoryCount}
-          showcase={showcase}
-          isLandingView={isLandingView}
-        />
+        {showMobileHome && (
+          <MobileHome
+            feeds={{
+              forYou: mobileForYou,
+              trending: mobileTrending,
+              following: [],
+            }}
+            shops={mobileShops}
+            listings={mobileListings}
+            shopCount={shops.length}
+            totalListings={facets.totalCatalogCount}
+            hasMore={initialSearch.page < initialSearch.totalPages}
+          />
+        )}
 
-        {isLandingView && <RecentlyViewedStrip />}
+        <div className={showMobileHome ? "hidden md:block" : "block"}>
+          <HomeShowcase
+            shops={shops}
+            freshDrops={freshDrops}
+            priceDrops={priceDrops}
+            totalCatalogCount={facets.totalCatalogCount}
+            categoryCount={categoryCount}
+            showcase={showcase}
+            mobileStats={mobileCategoryStats}
+            isLandingView={isLandingView}
+          />
 
-        {/* Global Searchable Catalog */}
-        <div id="catalog-section" className="scroll-mt-24">
-          {dbError ? (
-            <div
-              role="alert"
-              className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-sm text-ink"
-            >
-              <h2 className="font-display text-lg font-semibold text-danger">
-                Database connection issue
-              </h2>
-              <p className="mt-1.5 text-ink-2">
-                Check your <code className="font-semibold text-ink">MONGODB_URI</code>{" "}
-                and <code className="font-semibold text-ink">MONGODB_DB</code>{" "}
-                environment variables and confirm Atlas Network Access allows{" "}
-                <code className="font-semibold text-ink">0.0.0.0/0</code>.
-              </p>
-              <p className="mt-2 break-words font-mono text-xs text-danger">
-                {dbError}
-              </p>
-              <div className="mt-4">
-                <RetryButton />
+          {isLandingView && <RecentlyViewedStrip />}
+
+          {/* Global Searchable Catalog */}
+          <div id="catalog-section" className="scroll-mt-24">
+            {dbError ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-sm text-ink"
+              >
+                <h2 className="font-display text-lg font-semibold text-danger">
+                  Database connection issue
+                </h2>
+                <p className="mt-1.5 text-ink-2">
+                  Check your <code className="font-semibold text-ink">MONGODB_URI</code>{" "}
+                  and <code className="font-semibold text-ink">MONGODB_DB</code>{" "}
+                  environment variables and confirm Atlas Network Access allows{" "}
+                  <code className="font-semibold text-ink">0.0.0.0/0</code>.
+                </p>
+                <p className="mt-2 break-words font-mono text-xs text-danger">
+                  {dbError}
+                </p>
+                <div className="mt-4">
+                  <RetryButton />
+                </div>
               </div>
-            </div>
-          ) : facets.totalCatalogCount === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-              <h2 className="font-display text-lg font-semibold text-ink">
-                No synced listings found yet
-              </h2>
-              <p className="mt-2 text-sm text-ink-2">
-                Run{" "}
-                <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
-                  bun run index.ts
-                </code>{" "}
-                inside{" "}
-                <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
-                  bondasync-ingest/
-                </code>{" "}
-                and refresh this page.
-              </p>
-            </div>
-          ) : (
-            <CatalogBrowser
-              key={`${q}|${sector}|${category}|${shop}|${page}|${sort}`}
-              initialSearch={initialSearch}
-              initialFilters={initialFilters}
-              showShopFilter
-            />
-          )}
+            ) : facets.totalCatalogCount === 0 ? (
+              <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  No synced listings found yet
+                </h2>
+                <p className="mt-2 text-sm text-ink-2">
+                  Run{" "}
+                  <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
+                    bun run index.ts
+                  </code>{" "}
+                  inside{" "}
+                  <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
+                    bondasync-ingest/
+                  </code>{" "}
+                  and refresh this page.
+                </p>
+              </div>
+            ) : (
+              <CatalogBrowser
+                key={`${q}|${sector}|${category}|${shop}|${page}|${sort}`}
+                initialSearch={initialSearch}
+                initialFilters={initialFilters}
+                showShopFilter
+              />
+            )}
+          </div>
         </div>
       </main>
 

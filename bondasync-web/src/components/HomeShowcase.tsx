@@ -16,6 +16,7 @@ import {
   TrendingDown,
   Trophy,
 } from "lucide-react";
+import type { MobileCategoryStats } from "@/lib/categories";
 import { getCategoryLabel } from "@/lib/i18n";
 import type { CatalogItem, Category, ShopSummary } from "@/lib/listings";
 import { CATEGORY_META, formatETB, formatRecencyLabel } from "./categories";
@@ -35,6 +36,7 @@ interface HomeShowcaseProps {
   totalCatalogCount: number;
   categoryCount: number;
   showcase?: CategoryShowcaseData;
+  mobileStats?: MobileCategoryStats;
   isLandingView?: boolean;
 }
 
@@ -58,6 +60,7 @@ export function HomeShowcase({
   priceDrops = [],
   totalCatalogCount,
   showcase,
+  mobileStats,
   isLandingView = true,
 }: HomeShowcaseProps) {
   const safeShowcase: CategoryShowcaseData = showcase ?? {
@@ -588,6 +591,7 @@ export function HomeShowcase({
         initialCategory={megaCategory}
         onClose={() => setMegaOpen(false)}
         showcase={safeShowcase}
+        mobileStats={mobileStats}
       />
     </>
   );

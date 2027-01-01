@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
   },
   images: {
     unoptimized: true,
+    remotePatterns: [
+      { protocol: "https", hostname: "cdn.hulutera.com" },
+      { protocol: "https", hostname: "**.hulutera.com" },
+      { protocol: "https", hostname: "**.r2.dev" },
+      { protocol: "https", hostname: "**.telesco.pe" },
+      { protocol: "https", hostname: "**.cdn-telegram.org" },
+      { protocol: "https", hostname: "**.telegram-cdn.org" },
+    ],
   },
   async headers() {
     return [
