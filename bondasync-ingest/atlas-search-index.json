@@ -1,56 +1,42 @@
 {
-  "name": "telegram_gebeya_products_search",
-  "collectionName": "products",
-  "database": "bondasync",
-  "mappings": {
-    "dynamic": false,
-    "fields": {
-      "title": {
-        "type": "string",
-        "analyzer": "lucene.standard",
-        "multi": {
-          "autocomplete": {
-            "type": "autocomplete",
-            "minGrams": 2,
-            "maxGrams": 12
-          }
-        }
-      },
-      "brand": {
-        "type": "string",
-        "analyzer": "lucene.standard"
-      },
-      "rawCaption": {
-        "type": "string",
-        "analyzer": "lucene.standard"
-      },
-      "category": {
-        "type": "token"
-      },
-      "subCategory": {
-        "type": "token"
-      },
-      "channel": {
-        "type": "token"
-      },
-      "location": {
-        "type": "stringFacet"
-      },
-      "size": {
-        "type": "token"
-      },
-      "status": {
-        "type": "token"
-      },
-      "archived": {
-        "type": "boolean"
-      },
-      "priceETB": {
-        "type": "number"
-      },
-      "postedAt": {
-        "type": "date"
+  "atlasSearchIndex": {
+    "name": "hulutera_products_search",
+    "collectionName": "products",
+    "database": "bondasync",
+    "mappings": {
+      "dynamic": false,
+      "fields": {
+        "title": { "type": "string", "analyzer": "lucene.standard" },
+        "rawCaption": { "type": "string", "analyzer": "lucene.standard" },
+        "brand": { "type": "string", "analyzer": "lucene.standard" },
+        "location": { "type": "string", "analyzer": "lucene.standard" },
+        "category": { "type": "token" },
+        "postType": { "type": "token" },
+        "channel": { "type": "token" },
+        "status": { "type": "token" },
+        "size": { "type": "token" },
+        "archived": { "type": "boolean" },
+        "isProduct": { "type": "boolean" },
+        "priceETB": { "type": "number" },
+        "postedAt": { "type": "date" }
       }
     }
+  },
+  "atlasVectorIndex": {
+    "name": "hulutera_products_vector",
+    "collectionName": "products",
+    "database": "bondasync",
+    "type": "vectorSearch",
+    "fields": [
+      {
+        "type": "vector",
+        "path": "embedding",
+        "numDimensions": 256,
+        "similarity": "cosine"
+      },
+      { "type": "filter", "path": "archived" },
+      { "type": "filter", "path": "category" },
+      { "type": "filter", "path": "status" }
+    ]
   }
 }

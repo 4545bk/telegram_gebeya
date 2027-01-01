@@ -36,6 +36,7 @@ import {
   buildConciergeFollowUps,
   detectConciergeIntent,
 } from "./concierge";
+import { buildMongoSearchFilter, buildMongoSortSpec } from "./db-search";
 import {
   normalizeAndQuantizeEmbedding,
   scoreVectorSimilarity,
@@ -938,5 +939,39 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     };
     expect(jobSchema["@graph"].some((n) => n["@type"] === "Product")).toBe(false);
     expect(jobSchema["@graph"].some((n) => n["@type"] === "WebPage")).toBe(true);
+  });
+
+  it("builds indexed MongoDB search filters and sort specs for 100k+ listing pushdown (Stage 2)", () => {
+    const { filter, hasTextSearch } = buildMongoSearchFilter({
+      tokenGroups: [["ጫማ", "shoes", "sneakers"]],
+      shoppingDefaultMode: true,
+      category: "fashion",
+      availableOnly: true,
+      minPrice: 1000,
+      maxPrice: 6000,
+      location: "Bole",
+      activeHandles: ["binabonda", "geze205"],
+    });
+    expect(hasTextSearch).toBe(true);
+    const clauses = (filter as { $and?: Array<Record<string, unknown>> }).$and ?? [];
+    expect(clauses.some((c) => "$text" in c)).toBe(true);
+    expect(clauses.some((c) => "priceETB" in c)).toBe(true);
+    expect(clauses.some((c) => "status" in c && c.status === "available")).toBe(true);
+    expect(
+      clauses.some(
+        (c) =>
+          "category" in c &&
+          Array.isArray((c.category as { $in?: string[] }).$in) &&
+          (c.category as { $in: string[] }).$in.includes("jacket")
+      )
+    ).toBe(true);
+
+    expect(buildMongoSortSpec("price_asc", false)).toEqual({ priceETB: 1, postedAt: -1 });
+    expect(buildMongoSortSpec("relevance", true, "bkcomputers")).toEqual({
+      pinned: -1,
+      score: { $meta: "textScore" },
+      postedAt: -1,
+    });
+    expect(buildMongoSortSpec("newest", false)).toEqual({ postedAt: -1, messageId: -1 });
   });
 });

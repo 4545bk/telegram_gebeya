@@ -67,7 +67,7 @@ function mapCanonicalCategory(
   return { category: "other", subCategory: sub };
 }
 
-interface RawIngestRecord {
+export interface RawIngestRecord {
   aiExtracted?: boolean;
   channel: string;
   messageId: number;
@@ -304,7 +304,7 @@ function toIsoDate(val: string | Date | null): string | null {
   return val;
 }
 
-function normalizeRecord(raw: RawIngestRecord): CatalogItem {
+export function normalizeRecord(raw: RawIngestRecord): CatalogItem {
   const aiExtracted = raw.aiExtracted === true;
   const fallbackCat = parseFallbackCategory(raw.rawCaption);
   const fallbackSize = parseFallbackSize(raw.rawCaption);

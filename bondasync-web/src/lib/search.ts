@@ -1,4 +1,5 @@
 import { inferItemCity, normalizeCityParam } from "./cities";
+import { loadMongoFacetsSummary, queryMongoCatalogPage } from "./db-search";
 import {
   embedQueryVector,
   isVectorSearchConfigured,
@@ -743,24 +744,82 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     }
   }
 
-  // If the in-memory warm window hit its 2,000-doc ceiling on an unfiltered browse, verify exact DB total
+  // Stage 2: 100,000+ listing DB pushdown path — activates automatically once the catalog
+  // reaches the 2,000-doc RAM window ceiling so older listings, deep pages, and exact totals never truncate!
   let total = ordered.length;
-  if (allItems.length >= 2000 && !rawQ && !sector && !category && !shopScope && !availableOnly) {
-    const exact = await tryMongoPushdownTotalCount({
-      isProduct: { $ne: false },
-      archived: { $ne: true },
-    });
-    if (typeof exact === "number" && exact > total) {
-      total = exact;
+  let effectiveFacets = facets;
+  let pageItems = ordered
+    .slice(cursor, cursor + limit)
+    .map((entry) => stripClientItem(entry.item));
+
+  const hitRamWindowCeiling =
+    dataSource === "mongodb" &&
+    !dbError &&
+    allItems.length >= (shopScope ? 250 : 2000);
+
+  if (hitRamWindowCeiling) {
+    const activeHandles = shops.map((s) => s.channel);
+    const needDbPage =
+      cursor + limit > ordered.length ||
+      (rawQ.length >= 2 && ordered.length < limit) ||
+      Boolean(category || sector || minPrice !== null || maxPrice !== null || location || size);
+
+    const [dbFacets, dbPage] = await Promise.all([
+      loadMongoFacetsSummary(shopScope, activeHandles),
+      needDbPage
+        ? queryMongoCatalogPage({
+            filterInput: {
+              tokenGroups,
+              sector,
+              shoppingDefaultMode,
+              mode,
+              category,
+              shopScope,
+              size,
+              location,
+              availableOnly,
+              minPrice,
+              maxPrice,
+              activeHandles,
+            },
+            sort: effectiveSort,
+            skip: cursor,
+            limit,
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (dbFacets) {
+      effectiveFacets = {
+        ...facets,
+        ...dbFacets,
+      };
+    }
+
+    if (dbPage && dbPage.total >= ordered.length) {
+      total = dbPage.total;
+      if (dbPage.items.length > 0 && (cursor + limit > ordered.length || dbPage.total > ordered.length)) {
+        pageItems = dbPage.items;
+      }
+    } else if (!rawQ && !sector && !category && !shopScope && !availableOnly) {
+      const exact = await tryMongoPushdownTotalCount({
+        isProduct: { $ne: false },
+        archived: { $ne: true },
+      });
+      if (typeof exact === "number" && exact > total) {
+        total = exact;
+      }
     }
   }
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const safePage = Math.min(Math.floor(cursor / limit) + 1, totalPages);
   const safeCursor = (safePage - 1) * limit;
-  const pageItems = ordered
-    .slice(safeCursor, safeCursor + limit)
-    .map((entry) => stripClientItem(entry.item));
+  if (safeCursor !== cursor && pageItems.length === 0 && ordered.length > 0) {
+    pageItems = ordered
+      .slice(safeCursor, safeCursor + limit)
+      .map((entry) => stripClientItem(entry.item));
+  }
   const nextCursor =
     safeCursor + pageItems.length < total ? safeCursor + pageItems.length : null;
 
@@ -774,7 +833,7 @@ export async function searchCatalog(params: SearchQuery = {}): Promise<SearchRes
     nextCursor,
     hasMore: nextCursor !== null,
     sort: effectiveSort,
-    facets,
+    facets: effectiveFacets,
     shops,
     dataSource,
     dbError,
