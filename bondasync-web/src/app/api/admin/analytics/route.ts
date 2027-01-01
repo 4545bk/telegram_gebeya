@@ -78,6 +78,13 @@ export async function GET() {
   let visitorGeo: Array<{ country: string; city: string; events: number }> = [];
   let topSearches: Array<{ query: string; searches: number; zeroResults: number }> = [];
   let zeroResultSearches: Array<{ query: string; searches: number; zeroResults: number }> = [];
+  let utmCampaigns: Array<{
+    source: string;
+    medium: string;
+    campaign: string;
+    views: number;
+    clicks: number;
+  }> = [];
   let growth = {
     pushSubscribers: 0,
     telegramAlerts: 0,
@@ -96,6 +103,7 @@ export async function GET() {
       reportCount,
       topSearchRows,
       zeroSearchRows,
+      utmRows,
     ] = await Promise.all([
       db
         .collection<{
@@ -178,6 +186,29 @@ export async function GET() {
           { $limit: 20 },
         ])
         .toArray(),
+      db
+        .collection("utm_attribution_daily")
+        .aggregate<{
+          _id: { source: string; medium: string; campaign: string };
+          views: number;
+          clicks: number;
+        }>([
+          { $match: { date: { $gte: start30 } } },
+          {
+            $group: {
+              _id: {
+                source: "$source",
+                medium: "$medium",
+                campaign: "$campaign",
+              },
+              views: { $sum: { $ifNull: ["$views", 0] } },
+              clicks: { $sum: { $ifNull: ["$clicks", 0] } },
+            },
+          },
+          { $sort: { clicks: -1, views: -1 } },
+          { $limit: 15 },
+        ])
+        .toArray(),
     ]);
 
     for (const row of dailyRows) {
@@ -226,6 +257,14 @@ export async function GET() {
       searches: r.searches,
       zeroResults: r.zeroResults,
     }));
+
+    utmCampaigns = utmRows.map((r) => ({
+      source: r._id.source || "direct",
+      medium: r._id.medium || "referral",
+      campaign: r._id.campaign || "none",
+      views: r.views,
+      clicks: r.clicks,
+    }));
   }
 
   const totalViews30 = totalShopViews30 + totalProductViews30;
@@ -245,6 +284,7 @@ export async function GET() {
     visitorGeo,
     topSearches,
     zeroResultSearches,
+    utmCampaigns,
     growth,
     catalog: {
       totalShops: shops.length,

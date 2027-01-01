@@ -16,6 +16,9 @@ export interface AnalyticsEventInput {
   messageId?: number | null;
   country?: string | null;
   city?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
 }
 
 export interface DailyShopStat {
@@ -168,6 +171,31 @@ export async function recordAnalyticsEvent(
           { date: dateKey, country: country ?? "ET", city: city ?? "Unknown" },
           {
             $inc: { events: 1 },
+            $set: { updatedAt: now },
+            $setOnInsert: { createdAt: now },
+          },
+          { upsert: true }
+        )
+        .catch(() => undefined);
+    }
+
+    const utmSource = input.utmSource?.trim().toLowerCase().slice(0, 48) || null;
+    const utmMedium = input.utmMedium?.trim().toLowerCase().slice(0, 48) || null;
+    const utmCampaign = input.utmCampaign?.trim().toLowerCase().slice(0, 64) || null;
+    if (utmSource) {
+      const utmInc =
+        input.type === "telegram_click" ? { clicks: 1 } : { views: 1 };
+      await db
+        .collection("utm_attribution_daily")
+        .updateOne(
+          {
+            date: dateKey,
+            source: utmSource,
+            medium: utmMedium ?? "direct",
+            campaign: utmCampaign ?? "none",
+          },
+          {
+            $inc: utmInc,
             $set: { updatedAt: now },
             $setOnInsert: { createdAt: now },
           },

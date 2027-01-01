@@ -151,6 +151,14 @@ export function SiteFooter({ note }: SiteFooterProps) {
               </li>
               <li>
                 <Link
+                  href="/map"
+                  className="transition-colors hover:text-accent hover:underline"
+                >
+                  {locale === "am" ? "የኢትዮጵያ ካርታ" : "Ethiopia Map View"}
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/?sector=job#catalog-section"
                   className="transition-colors hover:text-accent hover:underline"
                 >

@@ -26,6 +26,9 @@ export async function POST(request: Request) {
       type?: unknown;
       channel?: unknown;
       messageId?: unknown;
+      utmSource?: unknown;
+      utmMedium?: unknown;
+      utmCampaign?: unknown;
     } | null;
 
     if (!body || typeof body !== "object") {
@@ -77,6 +80,9 @@ export async function POST(request: Request) {
       messageId,
       country,
       city,
+      utmSource: typeof body.utmSource === "string" ? body.utmSource : null,
+      utmMedium: typeof body.utmMedium === "string" ? body.utmMedium : null,
+      utmCampaign: typeof body.utmCampaign === "string" ? body.utmCampaign : null,
     });
 
     return NextResponse.json(result, { status: 202 });

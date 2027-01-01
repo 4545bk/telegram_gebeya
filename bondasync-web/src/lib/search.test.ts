@@ -51,6 +51,7 @@ import {
   verifyMerchantMagicToken,
   verifyMerchantSessionToken,
 } from "./merchant-auth";
+import { buildOsmEmbedUrl, ETHIOPIA_MAP_SPOTS, matchItemMapSpot } from "./neighborhood-coords";
 import {
   computeFairPriceMeter,
   extractPriceClusterKey,
@@ -1093,5 +1094,30 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(normalizeSearchDemandQuery("ጫማ 42")).toBe("ጫማ 42");
     expect(normalizeSearchDemandQuery("a")).toBeNull();
     expect(normalizeSearchDemandQuery("https://evil.com/spam")).toBeNull();
+  });
+
+  it("matches Addis neighborhoods & Ethiopian cities to $0 OSM map spots and expands Oromoo/Tigrinya/Real Estate synonyms (Missions 31, 34-37)", () => {
+    const boleCondo = makeItem({
+      id: "map-1",
+      postType: "real_estate",
+      title: "2BR Apartment for rent in CMC Ayat",
+      location: "CMC",
+    });
+    const spot = matchItemMapSpot(boleCondo);
+    expect(spot?.slug).toBe("cmc");
+    expect(buildOsmEmbedUrl(ETHIOPIA_MAP_SPOTS[0]!)).toContain("openstreetmap.org/export/embed.html");
+
+    const deal = formatTelegramDealCaption(
+      makeItem({ id: "utm-1", channel: "shop_z", messageId: 99, title: "iPhone 15", priceETB: 85000 }),
+      "https://www.hulutera.com"
+    );
+    expect(deal.trackedUrl).toContain("utm_source=telegram");
+    expect(deal.trackedUrl).toContain("utm_campaign=daily_deals");
+
+    // Afaan Oromoo & Tigrinya + Real Estate search synonyms
+    expect(expandTokens("kophee")[0]).toContain("shoes");
+    expect(expandTokens("bilbila")[0]).toContain("phones");
+    expect(expandTokens("konkolaataa")[0]).toContain("cars");
+    expect(expandTokens("ኪራይ")[0]).toContain("rent");
   });
 });

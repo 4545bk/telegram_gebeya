@@ -34,6 +34,35 @@ export type FastExtractResult =
 
 const SOLD_REGEX = /sold\s*out|\bsold\b|ተሽጧል|ተሸጧል|\bclosed\b|\bexpired\b/i;
 
+/**
+ * Mission 34: Extracts bedroom count (Studio, 1BR..4BR+) and Rent vs Sale mode
+ * from Ethiopian Real Estate Telegram posts.
+ */
+export function extractRealEstateMeta(text: string): {
+  bedrooms: string | null;
+  dealMode: "For Rent" | "For Sale" | null;
+} {
+  let bedrooms: string | null = null;
+  if (/\bstudio\b|ስቱዲዮ/i.test(text)) {
+    bedrooms = "Studio";
+  } else {
+    const brMatch = text.match(/\b([1-6])\s*(?:br\b|bed(?:room)?s?\b|መኝታ)/i);
+    if (brMatch?.[1]) {
+      const n = Number.parseInt(brMatch[1], 10);
+      bedrooms = n >= 4 ? "4+ Bed" : `${n} Bed`;
+    }
+  }
+
+  let dealMode: "For Rent" | "For Sale" | null = null;
+  if (/\b(?:for\s*rent|rental|renting|per\s*month|monthly|\/month)\b|የሚከራይ|ኪራይ/i.test(text)) {
+    dealMode = "For Rent";
+  } else if (/\b(?:for\s*sale|selling|buy|title\s*deed|carta|ካርታ)\b|የሚሸጥ|ሽያጭ/i.test(text)) {
+    dealMode = "For Sale";
+  }
+
+  return { bedrooms, dealMode };
+}
+
 const KNOWN_BRANDS: Array<{ name: string; pattern: RegExp }> = [
   { name: "Apple", pattern: /\b(?:iphone|ipad|macbook|airpods|apple\s*watch)\b/i },
   { name: "Samsung", pattern: /\b(?:samsung|galaxy)\b/i },
@@ -295,6 +324,7 @@ export function tryFastExtract(caption: string): FastExtractResult {
       const title = extractCleanTitle(caption, true);
       if (!title) break;
       const isRealEstate = rule.postType === "real_estate";
+      const realEstateMeta = isRealEstate ? extractRealEstateMeta(caption) : null;
       return {
         matched: true,
         listing: {
@@ -303,7 +333,7 @@ export function tryFastExtract(caption: string): FastExtractResult {
           title,
           category: isRealEstate ? "home" : "other",
           subCategory: rule.subCategory,
-          size: extractSizeOrSpec(caption),
+          size: realEstateMeta?.bedrooms ?? extractSizeOrSpec(caption),
           brand: null,
           color: null,
           condition: "unknown",
@@ -312,7 +342,9 @@ export function tryFastExtract(caption: string): FastExtractResult {
           location: normalizeAddisLocation(null, caption),
           organization: extractOrganization(caption),
           deadline: extractDeadline(caption),
-          employmentType: extractEmploymentOrMode(caption, rule.postType),
+          employmentType:
+            realEstateMeta?.dealMode ??
+            extractEmploymentOrMode(caption, rule.postType),
           applyUrl: extractApplyUrl(caption),
           status: SOLD_REGEX.test(caption) ? "sold" : "available",
         },

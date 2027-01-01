@@ -50,6 +50,13 @@ interface AnalyticsResponse {
     searches: number;
     zeroResults: number;
   }>;
+  utmCampaigns?: Array<{
+    source: string;
+    medium: string;
+    campaign: string;
+    views: number;
+    clicks: number;
+  }>;
   growth: {
     pushSubscribers: number;
     telegramAlerts: number;
@@ -405,6 +412,46 @@ export function AdminAnalyticsClient() {
           )}
         </section>
       </div>
+
+      {/* UTM Campaign & Referral Source Attribution (Mission 29) */}
+      <section className="mb-6 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+        <h2 className="font-display text-base font-semibold text-ink">
+          UTM Campaign &amp; Referral Attribution (30d · Zero Cookies)
+        </h2>
+        <p className="mt-0.5 text-xs text-ink-2">
+          Tracks traffic from TikTok bios, <code className="rounded bg-surface-2 px-1">@HuluTeraDeals</code> broadcasts, Google search, and partner referrals via first-party sessionStorage.
+        </p>
+        {!data?.utmCampaigns || data.utmCampaigns.length === 0 ? (
+          <p className="mt-4 text-xs text-ink-3">
+            Campaign attribution rows populate automatically when visitors arrive with <code className="font-mono">?utm_source=tiktok</code> or from external referrers.
+          </p>
+        ) : (
+          <div className="mt-3 divide-y divide-line">
+            {data.utmCampaigns.map((row) => (
+              <div
+                key={`${row.source}-${row.medium}-${row.campaign}`}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold text-accent">
+                    {row.source}
+                  </span>
+                  <span className="text-ink-2">{row.medium}</span>
+                  {row.campaign !== "none" && (
+                    <span className="font-mono text-[11px] text-ink-3">
+                      {row.campaign}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 tabular-nums text-ink-2">
+                  <span>{row.views} views</span>
+                  <span className="font-semibold text-ink">{row.clicks} clicks</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Supply by Ethiopian City */}
       <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">

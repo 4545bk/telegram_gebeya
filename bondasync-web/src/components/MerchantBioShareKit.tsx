@@ -8,8 +8,9 @@ interface MerchantBioShareKitProps {
 }
 
 export function MerchantBioShareKit({ channel }: MerchantBioShareKitProps) {
-  const [copiedKey, setCopiedKey] = useState<"en" | "am" | "url" | null>(null);
-  const storefrontUrl = `https://hulutera.com/s/${encodeURIComponent(channel)}`;
+  const [copiedKey, setCopiedKey] = useState<"en" | "am" | "url" | "tiktok" | null>(null);
+  const storefrontUrl = `https://www.hulutera.com/s/${encodeURIComponent(channel)}`;
+  const tiktokBioUrl = `${storefrontUrl}?utm_source=tiktok&utm_medium=bio&utm_campaign=${encodeURIComponent(channel)}`;
 
   const enBio = `🔎 Browse all our items by ETB price & live stock: ${storefrontUrl}`;
   const amBio = `🔎 ሁሉንም እቃዎቻችንን በዋጋ እና በምድብ ይፈልጉ: ${storefrontUrl}`;
@@ -19,7 +20,7 @@ export function MerchantBioShareKit({ channel }: MerchantBioShareKitProps) {
     `🛍️ Browse @${channel}'s full searchable catalog with live ETB prices on HuluTera!`
   )}`;
 
-  const copyText = async (key: "en" | "am" | "url", value: string) => {
+  const copyText = async (key: "en" | "am" | "url" | "tiktok", value: string) => {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
@@ -78,6 +79,19 @@ export function MerchantBioShareKit({ channel }: MerchantBioShareKitProps) {
             <Copy className="h-3.5 w-3.5 text-ink-2" aria-hidden="true" />
           )}
           <span>{copiedKey === "am" ? "ተቀድቷል (አማ)" : "Copy አማ Bio"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void copyText("tiktok", tiktokBioUrl)}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
+        >
+          {copiedKey === "tiktok" ? (
+            <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          ) : (
+            <Copy className="h-3.5 w-3.5 text-ink-2" aria-hidden="true" />
+          )}
+          <span>{copiedKey === "tiktok" ? "Copied TikTok Link" : "Copy TikTok Bio"}</span>
         </button>
 
         <a

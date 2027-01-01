@@ -53,8 +53,9 @@ export function selectDailyDigestDeals(
 export function formatTelegramDealCaption(
   item: CatalogItem,
   siteUrl = SITE_URL
-): { caption: string; productUrl: string } {
+): { caption: string; productUrl: string; trackedUrl: string } {
   const productUrl = `${siteUrl}/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
+  const trackedUrl = `${productUrl}?utm_source=telegram&utm_medium=channel&utm_campaign=daily_deals`;
   const priceText =
     typeof item.priceETB === "number"
       ? `${item.priceETB.toLocaleString("en-US")} ETB`
@@ -75,7 +76,7 @@ export function formatTelegramDealCaption(
     `🔎 Compare prices across Ethiopia on <b>HuluTera (ሁሉ ተራ)</b>`,
   ];
 
-  return { caption: lines.join("\n"), productUrl };
+  return { caption: lines.join("\n"), productUrl, trackedUrl };
 }
 
 export async function broadcastDailyDealsToChannel(params: {
@@ -121,12 +122,15 @@ export async function broadcastDailyDealsToChannel(params: {
   let lastError: string | undefined;
 
   for (const deal of deals) {
-    const { caption, productUrl } = formatTelegramDealCaption(deal, SITE_URL);
+    const { caption, trackedUrl } = formatTelegramDealCaption(deal, SITE_URL);
     const replyMarkup = {
       inline_keyboard: [
         [
-          { text: "View Deal on HuluTera", url: productUrl },
-          { text: "Today's Deals", url: `${SITE_URL}/trending` },
+          { text: "View Deal on HuluTera", url: trackedUrl },
+          {
+            text: "Today's Deals",
+            url: `${SITE_URL}/trending?utm_source=telegram&utm_medium=channel&utm_campaign=daily_deals`,
+          },
         ],
       ],
     };
@@ -145,7 +149,7 @@ export async function broadcastDailyDealsToChannel(params: {
     if (!res.ok) {
       res = await callTelegramApi("sendMessage", {
         chat_id: targetChannel,
-        text: `${caption}\n\n${productUrl}`,
+        text: `${caption}\n\n${trackedUrl}`,
         parse_mode: "HTML",
         reply_markup: replyMarkup,
       });

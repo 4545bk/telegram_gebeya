@@ -106,9 +106,12 @@ export async function GET(request: Request) {
   const r2 = await checkR2Health();
   const cacheMode = getCacheBackendMode();
 
+  const staleSyncWarning =
+    workerLagMinutes !== null && workerLagMinutes > 90;
+
   const status: "healthy" | "degraded" | "down" = !mongoConnected
     ? "down"
-    : (workerLagMinutes !== null && workerLagMinutes > 180) ||
+    : staleSyncWarning ||
         failingChannels >= 10 ||
         r2.reachable === false
       ? "degraded"
@@ -160,7 +163,13 @@ export async function GET(request: Request) {
       worker: {
         lastJobMode,
         workerLagMinutes,
+        staleSyncWarning,
         lastJobErrorCount,
+      },
+      uptimeKuma: {
+        ok: status !== "down",
+        status,
+        summary: `mongo=${mongoConnected ? `${mongoLatencyMs}ms` : "down"} shops=${activeShops} items=${indexedListings} lag=${workerLagMinutes ?? "na"}m`,
       },
       alertDispatched,
     },

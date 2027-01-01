@@ -318,6 +318,14 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link rel="dns-prefetch" href="https://cdn.hulutera.com" />
+        {process.env.NEXT_PUBLIC_UMAMI_URL?.trim() &&
+          process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID?.trim() && (
+            <script
+              defer
+              src={`${process.env.NEXT_PUBLIC_UMAMI_URL.trim().replace(/\/+$/, "")}/script.js`}
+              data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID.trim()}
+            />
+          )}
       </head>
       <body className="min-h-dvh bg-canvas pb-20 font-sans text-ink antialiased lg:pb-0">
         <script
