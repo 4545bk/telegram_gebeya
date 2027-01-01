@@ -35,13 +35,13 @@ export function ShopsDirectoryHeader({ shopCount }: ShopsDirectoryHeaderProps) {
             </div>
             <h1 className="mt-2.5 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
               {isAm
-                ? "የተረጋገጡ የኢትዮጵያ ቴሌግራም ሱቆች"
-                : "Verified Ethiopian Telegram Shops"}
+                ? "ንቁ የኢትዮጵያ ቴሌግራም ሱቆች"
+                : "Active Ethiopian Telegram Shops"}
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
               {isAm
-                ? "በአዲስ አበባ፣ ሀዋሳ፣ አዳማ፣ ሀረር፣ ባህር ዳር እና ድሬዳዋ ያሉ ታማኝ የቴሌግራም ሱቆችን በእቃ ብዛት እና በእምነት ነጥብ ያግኙ።"
-                : "Discover trusted Telegram channels across Addis Ababa, Hawassa, Adama, Harar, Bahir Dar, and Dire Dawa — ranked by active inventory and trust score."}
+                ? "በአዲስ አበባ፣ ሀዋሳ፣ አዳማ፣ ሀረር፣ ባህር ዳር እና ድሬዳዋ ያሉ ንቁ የቴሌግራም ሱቆችን በእቃ ብዛት እና በእምነት ነጥብ ያግኙ።"
+                : "Discover active public Telegram shops across Addis Ababa, Hawassa, Adama, Harar, Bahir Dar, and Dire Dawa — ranked by live stock and activity score."}
             </p>
           </div>
 

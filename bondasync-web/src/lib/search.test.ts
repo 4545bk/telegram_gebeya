@@ -3,6 +3,10 @@ import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { getConfiguredAiProviders } from "./ai-router";
 import { maskAuditIp } from "./admin-audit";
+import {
+  createAdminOtpChallenge,
+  verifyAdminOtpChallenge,
+} from "./admin-auth";
 import { normalizeSearchDemandQuery } from "./analytics";
 import {
   decodeAlertStartPayload,
@@ -44,7 +48,7 @@ import {
   scoreVectorSimilarity,
 } from "./embeddings";
 import { computeCentroidVector, isNonShoppingItem, rankPersonalizedFeed } from "./feed";
-import type { CatalogItem } from "./listings";
+import { filterShoppingShops, type CatalogItem, type ShopSummary } from "./listings";
 import {
   createMerchantMagicToken,
   createMerchantSessionToken,
@@ -58,6 +62,12 @@ import {
   extractPriceClusterKey,
   findCrossShopMatches,
 } from "./price-intel";
+import {
+  cleanPaymentReference,
+  isPlausibleTelebirrCode,
+  normalizeTelebirrCode,
+  parseTelebirrReceiptHtml,
+} from "./telebirr-verifier";
 import { EAST_AFRICA_MARKETS, getActiveMarkets } from "./countries";
 import { convertFromETB, formatDiasporaUsdEstimate } from "./currency";
 import { buildProductPageJsonLd } from "./product-schema";
@@ -1006,7 +1016,8 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     const dealMeter = computeFairPriceMeter(pool[0]!, pool);
     expect(dealMeter?.scopeKind).toBe("model");
     expect(dealMeter?.verdict).toBe("great_deal");
-    expect(dealMeter?.sampleCount).toBe(5);
+    // Only exact 128GB iPhone 13 comparables are included (excludes 256GB & Silicone Case!)
+    expect(dealMeter?.sampleCount).toBe(3);
 
     const comps = findCrossShopMatches(pool[1]!, pool, 4);
     expect(comps.map((c) => c.channel)).toEqual(["shop_a", "shop_c", "shop_d"]);
@@ -1180,5 +1191,85 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     // East Africa config has Ethiopia active by default
     expect(EAST_AFRICA_MARKETS.ET.active).toBe(true);
     expect(getActiveMarkets().map((m) => m.code)).toEqual(["ET"]);
+  });
+
+  it("flags suspiciously low flagship phone prices (32,000 ETB S23 Ultra), filters job channels from shops, verifies Admin 2FA OTP & Telebirr receipts (Pre-Launch Audit)", () => {
+    // 1. Flagship price sanity guard: 32,000 ETB Samsung S23 Ultra 512GB must NEVER be a 'great_deal'
+    const s23Low = makeItem({
+      id: "s23-low",
+      channel: "electronicsmarket111",
+      title: "Samsung Galaxy S23 Ultra 512GB",
+      category: "phones",
+      brand: "Samsung",
+      condition: "used",
+      priceETB: 32_000,
+    });
+    const s23Pool = [
+      s23Low,
+      makeItem({ id: "s23-1", channel: "shop1", title: "Samsung Galaxy S23 Ultra 512GB", category: "phones", brand: "Samsung", condition: "used", priceETB: 105_000 }),
+      makeItem({ id: "s23-2", channel: "shop2", title: "Samsung Galaxy S23 Ultra 512GB", category: "phones", brand: "Samsung", condition: "used", priceETB: 112_000 }),
+      makeItem({ id: "s23-3", channel: "shop3", title: "Samsung Galaxy S23 Ultra 512GB", category: "phones", brand: "Samsung", condition: "used", priceETB: 118_000 }),
+      makeItem({ id: "s23-budget", channel: "shop4", title: "Samsung Galaxy A14 64GB", category: "phones", brand: "Samsung", condition: "used", priceETB: 14_000 }),
+    ];
+    const meter = computeFairPriceMeter(s23Low, s23Pool);
+    expect(meter?.verdict).toBe("suspicious_low");
+    expect(meter?.verdict).not.toBe("great_deal");
+
+    // Even with zero peer comparables, flagship floor catches 32,000 ETB S23 Ultra
+    const soloMeter = computeFairPriceMeter(s23Low, [s23Low]);
+    expect(soloMeter?.verdict).toBe("suspicious_low");
+
+    // 2. Job/event/scholarship channels stay strictly out of shopping Shop directories
+    const rawShops: ShopSummary[] = [
+      { channel: "bkcomputers", name: "BK Computers", totalCount: 40, availableCount: 38, featured: false, verified: true, categories: ["electronics"], lastActiveAt: null, avgPriceETB: 85_000 },
+      { channel: "effoyjobs", name: "Effoy Jobs", totalCount: 30, availableCount: 30, featured: false, verified: false, categories: ["other"], lastActiveAt: null, avgPriceETB: null },
+      { channel: "hahujobs", name: "Hahu Jobs", totalCount: 25, availableCount: 25, featured: false, verified: false, categories: ["other"], lastActiveAt: null, avgPriceETB: null },
+      { channel: "eventsethiopia", name: "Events Ethiopia", totalCount: 18, availableCount: 18, featured: false, verified: false, categories: ["other"], lastActiveAt: null, avgPriceETB: null },
+      { channel: "ethioscholarships", name: "Ethio Scholarships", totalCount: 12, availableCount: 12, featured: false, verified: false, categories: ["other"], lastActiveAt: null, avgPriceETB: null },
+      { channel: "geze205", name: "Geze Shoes", totalCount: 22, availableCount: 20, featured: false, verified: false, categories: ["shoes"], lastActiveAt: null, avgPriceETB: 4_500 },
+    ];
+    const shoppingOnly = filterShoppingShops(rawShops);
+    expect(shoppingOnly.map((s) => s.channel)).toEqual(["bkcomputers", "geze205"]);
+
+    // 3. Admin 2FA HMAC OTP challenge/verification (valid, wrong code, expired)
+    const prevAdminPw = process.env.ADMIN_PASSWORD;
+    process.env.ADMIN_PASSWORD = "TestAdminStrongPassword99!";
+    try {
+      const t0 = 1_760_000_000_000;
+      const challenge = createAdminOtpChallenge(t0);
+      expect(challenge).not.toBeNull();
+      expect(challenge?.otp).toMatch(/^\d{6}$/);
+      expect(verifyAdminOtpChallenge(challenge!.challengeToken, challenge!.otp, t0 + 30_000)).toBe(true);
+      expect(verifyAdminOtpChallenge(challenge!.challengeToken, "000000", t0 + 30_000)).toBe(false);
+      expect(verifyAdminOtpChallenge(challenge!.challengeToken, challenge!.otp, t0 + 10 * 60_000)).toBe(false);
+    } finally {
+      if (prevAdminPw === undefined) delete process.env.ADMIN_PASSWORD;
+      else process.env.ADMIN_PASSWORD = prevAdminPw;
+    }
+
+    // 4. Telebirr OCR code normalizer, plausibility guard, and official Ethio Telecom HTML parser
+    expect(normalizeTelebirrCode("0J48KLM912")).toBe("DJ48KLM912");
+    expect(normalizeTelebirrCode("D187654321")).toBe("DI87654321");
+    expect(isPlausibleTelebirrCode("DJ48KLM912")).toBe(true);
+    expect(isPlausibleTelebirrCode("DJ12345678")).toBe(false);
+    expect(isPlausibleTelebirrCode("FT2612345678")).toBe(false);
+    expect(cleanPaymentReference("Txn: FT26012ABCDE QR Code")).toBe("FT26012ABCDE");
+    expect(cleanPaymentReference("Ref: 0K92MN4411")).toBe("DK92MN4411");
+
+    const sampleTelebirrHtml = `
+      <html><body>
+        <table>
+          <tr><td>Transaction Status</td><td>Completed</td></tr>
+          <tr><td>Credited Party name</td><td>Biruh Hulutera Gebeya</td></tr>
+          <tr><td>Credited party account no</td><td>2519****1432</td></tr>
+          <tr><td>Settled Amount</td><td>1,500.00 Birr</td></tr>
+        </table>
+      </body></html>
+    `;
+    const parsedReceipt = parseTelebirrReceiptHtml(sampleTelebirrHtml, "DK92MN4411");
+    expect(parsedReceipt?.completed).toBe(true);
+    expect(parsedReceipt?.recipientName).toBe("Biruh Hulutera Gebeya");
+    expect(parsedReceipt?.recipientAccount).toBe("2519****1432");
+    expect(parsedReceipt?.amountETB).toBe(1500);
   });
 });

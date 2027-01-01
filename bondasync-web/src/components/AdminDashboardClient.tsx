@@ -151,6 +151,8 @@ export function AdminDashboardClient({
   const router = useRouter();
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [password, setPassword] = useState("");
+  const [otpChallenge, setOtpChallenge] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
@@ -216,17 +218,32 @@ export function AdminDashboardClient({
     setAuthError(null);
     setAuthBusy(true);
     try {
+      const payload = otpChallenge
+        ? { challengeToken: otpChallenge, otp: otpCode }
+        : { password };
       const res = await fetch("/api/admin/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(payload),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setAuthError(data.error ?? "Invalid password.");
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        requiresOtp?: boolean;
+        challengeToken?: string;
+        error?: string;
+      };
+      if (data.requiresOtp && data.challengeToken) {
+        setOtpChallenge(data.challengeToken);
+        setOtpCode("");
+        return;
+      }
+      if (!res.ok || !data.ok) {
+        setAuthError(data.error ?? "Invalid credentials.");
         return;
       }
       setPassword("");
+      setOtpChallenge(null);
+      setOtpCode("");
       setAuthenticated(true);
       router.refresh();
     } catch {
@@ -385,22 +402,51 @@ export function AdminDashboardClient({
           </p>
 
           <div className="mt-5">
-            <label
-              htmlFor="admin-password"
-              className="block text-xs font-semibold text-ink"
-            >
-              Admin password
-            </label>
-            <input
-              id="admin-password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1.5 min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3.5 text-sm text-ink focus:border-accent focus:bg-surface"
-            />
+            {otpChallenge ? (
+              <>
+                <label
+                  htmlFor="admin-otp"
+                  className="block text-xs font-semibold text-ink"
+                >
+                  6-Digit Telegram Security Code
+                </label>
+                <p className="mt-0.5 text-[11px] text-ink-3">
+                  Enter the 6-digit code sent to your Admin Telegram chat.
+                </p>
+                <input
+                  id="admin-otp"
+                  name="otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder="123456"
+                  className="mt-1.5 min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3.5 text-center font-mono text-base font-bold tracking-[0.35em] text-ink focus:border-accent focus:bg-surface"
+                />
+              </>
+            ) : (
+              <>
+                <label
+                  htmlFor="admin-password"
+                  className="block text-xs font-semibold text-ink"
+                >
+                  Admin password
+                </label>
+                <input
+                  id="admin-password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1.5 min-h-11 w-full rounded-xl border border-line bg-surface-2 px-3.5 text-sm text-ink focus:border-accent focus:bg-surface"
+                />
+              </>
+            )}
           </div>
 
           {authError && (
@@ -468,6 +514,89 @@ export function AdminDashboardClient({
       </div>
 
       <AdminNavBar active="overview" />
+
+      {/* Plain-English "Today" Executive Briefing (What happened, Why it matters, 1-click Act) */}
+      {overview?.kpis && (
+        <section
+          aria-label="Today's plain-English briefing"
+          className="mb-6 rounded-2xl border border-line bg-surface p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                <span>Today&apos;s Briefing</span>
+              </div>
+              <p className="text-sm leading-relaxed text-ink">
+                <strong className="font-semibold">What happened:</strong>{" "}
+                Buyers viewed{" "}
+                <strong className="tabular-nums">
+                  {overview.kpis.views24h.toLocaleString("en-US")}
+                </strong>{" "}
+                pages and tapped through to Telegram sellers{" "}
+                <strong className="tabular-nums">
+                  {overview.kpis.clicks24h.toLocaleString("en-US")} times
+                </strong>{" "}
+                ({overview.kpis.ctr24hPercent}% conversion) today, with{" "}
+                <strong className="tabular-nums">
+                  +{overview.kpis.newListings24h.toLocaleString("en-US")}
+                </strong>{" "}
+                new items synced across{" "}
+                <strong className="tabular-nums">{overview.kpis.activeShops}</strong>{" "}
+                active shops.
+              </p>
+              <p className="text-xs leading-relaxed text-ink-2">
+                <strong className="font-semibold text-ink">Why it matters:</strong>{" "}
+                {overview.kpis.openScamReports > 0
+                  ? `${overview.kpis.openScamReports} listing(s) have open buyer safety reports — removing bad actors fast protects TikTok launch trust.`
+                  : (overview.pendingBoosts?.length ?? 0) > 0
+                    ? `${overview.pendingBoosts?.length} paid merchant boost request(s) are waiting for receipt verification.`
+                    : overview.kpis.pendingDiscoveries > 0
+                      ? `${overview.kpis.pendingDiscoveries} newly discovered Ethiopian channels are ready to review so supply keeps growing daily.`
+                      : "Catalog safety is clean right now — focus on claiming 20 active shops and posting daily Deal Posters."}
+              </p>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {overview.kpis.openScamReports > 0 && (
+                <Link
+                  href="/admin/listings"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-danger px-3.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  Review {overview.kpis.openScamReports} Report
+                  {overview.kpis.openScamReports > 1 ? "s" : ""}
+                </Link>
+              )}
+              {(overview.pendingBoosts?.length ?? 0) > 0 && (
+                <Link
+                  href="/admin/revenue"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-gold px-3.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                >
+                  <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                  Verify {overview.pendingBoosts?.length} Boost
+                </Link>
+              )}
+              {overview.kpis.pendingDiscoveries > 0 && (
+                <Link
+                  href="/admin/discovery"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
+                >
+                  <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                  Review {overview.kpis.pendingDiscoveries} Channels
+                </Link>
+              )}
+              <Link
+                href="/admin/growth"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink hover:border-line-strong"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                Deal Posters
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Executive 24h KPI Pulse & 7-Day Activity Sparkline (Mission 13) */}
       {overview?.kpis && (

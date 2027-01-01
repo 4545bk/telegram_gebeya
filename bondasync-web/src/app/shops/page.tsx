@@ -3,7 +3,11 @@ import { ShopDirectoryClient } from "@/components/ShopDirectoryClient";
 import { ShopsDirectoryHeader } from "@/components/ShopsDirectoryHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { loadCatalog, type Category } from "@/lib/listings";
+import {
+  filterShoppingShops,
+  loadCatalog,
+  type Category,
+} from "@/lib/listings";
 
 export const revalidate = 60;
 
@@ -14,7 +18,8 @@ export const metadata: Metadata = {
 };
 
 export default async function ShopsDirectoryPage() {
-  const { shops, items } = await loadCatalog();
+  const { shops: allShops, items } = await loadCatalog();
+  const shops = filterShoppingShops(allShops, items);
 
   // Compute top categories per shop cleanly from warm in-memory catalog
   const catCounts = new Map<string, Map<Category, number>>();

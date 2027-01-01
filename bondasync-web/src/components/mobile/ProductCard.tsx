@@ -45,8 +45,8 @@ export function MobileProductCard({
       <p className="mt-1.5 break-words text-base font-bold tabular-nums leading-tight text-ink">
         {formatMobilePrice(p.price, t("priceOnRequest"))}
       </p>
-      <p className="truncate text-[13px] text-ink">{p.title}</p>
-      <p className="truncate text-[11px] text-ink-2" translate="no">
+      <p className="line-clamp-2 text-[13px] leading-snug text-ink">{p.title}</p>
+      <p className="mt-0.5 truncate text-[11px] text-ink-2" translate="no">
         {p.shop}
       </p>
     </Link>

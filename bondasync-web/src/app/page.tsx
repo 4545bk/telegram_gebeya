@@ -10,6 +10,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { buildMobileCategoryStats } from "@/lib/categories";
 import { isNonShoppingItem, rankPersonalizedFeed } from "@/lib/feed";
 import {
+  filterShoppingShops,
   loadCatalog,
   stripClientItem,
   type CatalogItem,
@@ -27,6 +28,109 @@ const VALID_SORTS = new Set<SortMode>([
   "price_desc",
   "popular",
 ]);
+
+interface LandingSnapshotCache {
+  expiresAt: number;
+  initialSearch: Awaited<ReturnType<typeof searchCatalog>>;
+  shops: ShopSummary[];
+  availableCount: number;
+  shoppingListingCount: number;
+  aiCount: number;
+  categoryCount: number;
+  freshDrops: CatalogItem[];
+  priceDrops: CatalogItem[];
+  showcase: CategoryShowcaseData;
+  mobileCategoryStats: Record<string, { count: number; image?: string }>;
+  mobileForYou: CardProduct[];
+  mobileTrending: CardProduct[];
+  mobileShops: CardShop[];
+  mobileListings: CardProduct[];
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __htLandingSnapshot: LandingSnapshotCache | undefined;
+}
+
+const LANDING_SNAPSHOT_TTL_MS = 30_000;
+
+async function getCachedDefaultLandingSnapshot(): Promise<LandingSnapshotCache> {
+  const now = Date.now();
+  const cached = globalThis.__htLandingSnapshot;
+  if (cached && cached.expiresAt > now && !cached.initialSearch.dbError) {
+    return cached;
+  }
+
+  const [initialSearch, fullCatalog] = await Promise.all([
+    searchCatalog({
+      sector: "all",
+      mode: "all",
+      category: "all",
+      shop: "all",
+      size: "all",
+      location: "all",
+      strictCity: false,
+      availableOnly: false,
+      sort: "newest",
+      page: 1,
+      limit: 24,
+    }),
+    loadCatalog(),
+  ]);
+
+  const { shops: allShops, facets } = initialSearch;
+  const shops = filterShoppingShops(allShops, fullCatalog.items);
+  const availableCount = shops.reduce((sum, s) => sum + s.availableCount, 0);
+  const shoppingListingCount = initialSearch.total;
+  const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
+  const categoryCount = facets.categories.length;
+  const freshDrops = selectFreshDrops(fullCatalog.items, 12).map(stripClientItem);
+  const priceDrops = fullCatalog.items
+    .filter(
+      (item) =>
+        item.status === "available" &&
+        item.images.length > 0 &&
+        !isNonShoppingItem(item) &&
+        typeof item.priceDropPercent === "number" &&
+        item.priceDropPercent >= 3
+    )
+    .slice(0, 8)
+    .map(stripClientItem);
+  const showcase = buildCategoryShowcase(fullCatalog.items);
+  const mobileCategoryStats = buildMobileCategoryStats(fullCatalog.items);
+  const mobileForYou = (freshDrops.length > 0 ? freshDrops : initialSearch.items)
+    .slice(0, 6)
+    .map(toCardProduct);
+  const mobileTrending = selectTrendingMobileCards(fullCatalog.items, 6);
+  const mobileShops = [...shops]
+    .sort((a, b) => b.availableCount - a.availableCount)
+    .slice(0, 8)
+    .map(toCardShop);
+  const mobileListings = initialSearch.items.map(toCardProduct);
+
+  const snapshot: LandingSnapshotCache = {
+    expiresAt: now + LANDING_SNAPSHOT_TTL_MS,
+    initialSearch,
+    shops,
+    availableCount,
+    shoppingListingCount,
+    aiCount,
+    categoryCount,
+    freshDrops,
+    priceDrops,
+    showcase,
+    mobileCategoryStats,
+    mobileForYou,
+    mobileTrending,
+    mobileShops,
+    mobileListings,
+  };
+
+  if (!initialSearch.dbError && facets.totalCatalogCount > 0) {
+    globalThis.__htLandingSnapshot = snapshot;
+  }
+  return snapshot;
+}
 
 const CATEGORY_DISPLAY_NAMES: Record<Category, string> = {
   phones: "Smartphones",
@@ -220,37 +324,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? "relevance"
       : "newest";
 
-  // Both calls hit our instant <1ms SWR cache!
-  const [initialSearch, fullCatalog] = await Promise.all([
-    searchCatalog({
-      q: q || undefined,
-      sector,
-      mode,
-      category,
-      shop,
-      size,
-      location,
-      city: city || undefined,
-      strictCity,
-      minPrice: minPrice ?? undefined,
-      maxPrice: maxPrice ?? undefined,
-      availableOnly,
-      sort,
-      page,
-      limit: 24,
-    }),
-    loadCatalog(),
-  ]);
-
-  const { shops, facets, dataSource, dbError } = initialSearch;
-  const availableCount = shops.reduce((sum, s) => sum + s.availableCount, 0);
-  const aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
-  const categoryCount = facets.categories.length;
-
   const filtersParam = pickStr(sp.filters).trim();
   const isLandingView =
     !q && sector === "all" && category === "all" && shop === "all" && page === 1;
-  const showMobileHome =
+  const isPureDefaultLanding =
     isLandingView &&
     minPrice === null &&
     maxPrice === null &&
@@ -258,44 +335,98 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     location === "all" &&
     size === "all" &&
     mode === "all" &&
+    !city &&
+    !strictCity &&
     !filtersParam &&
-    !dbError &&
-    facets.totalCatalogCount > 0;
-  const freshDrops = isLandingView
-    ? selectFreshDrops(fullCatalog.items, 12).map(stripClientItem)
-    : [];
-  const priceDrops = isLandingView
-    ? fullCatalog.items
-        .filter(
-          (item) =>
-            item.status === "available" &&
-            item.images.length > 0 &&
-            !isNonShoppingItem(item) &&
-            typeof item.priceDropPercent === "number" &&
-            item.priceDropPercent >= 3
-        )
-        .slice(0, 8)
-        .map(stripClientItem)
-    : [];
-  const showcase = buildCategoryShowcase(fullCatalog.items);
-  const mobileCategoryStats = buildMobileCategoryStats(fullCatalog.items);
-  const mobileForYou = showMobileHome
-    ? (freshDrops.length > 0 ? freshDrops : initialSearch.items)
-        .slice(0, 6)
-        .map(toCardProduct)
-    : [];
-  const mobileTrending = showMobileHome
-    ? selectTrendingMobileCards(fullCatalog.items, 6)
-    : [];
-  const mobileShops = showMobileHome
-    ? [...shops]
-        .sort((a, b) => b.availableCount - a.availableCount)
-        .slice(0, 8)
-        .map(toCardShop)
-    : [];
-  const mobileListings = showMobileHome
-    ? initialSearch.items.map(toCardProduct)
-    : [];
+    sort === "newest";
+
+  let initialSearch: Awaited<ReturnType<typeof searchCatalog>>;
+  let shops: ShopSummary[];
+  let availableCount: number;
+  let shoppingListingCount: number;
+  let aiCount: number;
+  let categoryCount: number;
+  let freshDrops: CatalogItem[];
+  let priceDrops: CatalogItem[];
+  let showcase: CategoryShowcaseData;
+  let mobileCategoryStats: Record<string, { count: number; image?: string }>;
+  let mobileForYou: CardProduct[];
+  let mobileTrending: CardProduct[];
+  let mobileShops: CardShop[];
+  let mobileListings: CardProduct[];
+
+  if (isPureDefaultLanding) {
+    const snap = await getCachedDefaultLandingSnapshot();
+    initialSearch = snap.initialSearch;
+    shops = snap.shops;
+    availableCount = snap.availableCount;
+    shoppingListingCount = snap.shoppingListingCount;
+    aiCount = snap.aiCount;
+    categoryCount = snap.categoryCount;
+    freshDrops = snap.freshDrops;
+    priceDrops = snap.priceDrops;
+    showcase = snap.showcase;
+    mobileCategoryStats = snap.mobileCategoryStats;
+    mobileForYou = snap.mobileForYou;
+    mobileTrending = snap.mobileTrending;
+    mobileShops = snap.mobileShops;
+    mobileListings = snap.mobileListings;
+  } else {
+    const [searchRes, fullCatalog] = await Promise.all([
+      searchCatalog({
+        q: q || undefined,
+        sector,
+        mode,
+        category,
+        shop,
+        size,
+        location,
+        city: city || undefined,
+        strictCity,
+        minPrice: minPrice ?? undefined,
+        maxPrice: maxPrice ?? undefined,
+        availableOnly,
+        sort,
+        page,
+        limit: 24,
+      }),
+      loadCatalog(),
+    ]);
+    initialSearch = searchRes;
+    shops = filterShoppingShops(initialSearch.shops, fullCatalog.items);
+    availableCount = shops.reduce((sum, s) => sum + s.availableCount, 0);
+    shoppingListingCount = isLandingView
+      ? initialSearch.total
+      : initialSearch.facets.totalCatalogCount;
+    aiCount = initialSearch.items.filter((i) => i.aiExtracted).length;
+    categoryCount = initialSearch.facets.categories.length;
+    freshDrops = isLandingView
+      ? selectFreshDrops(fullCatalog.items, 12).map(stripClientItem)
+      : [];
+    priceDrops = isLandingView
+      ? fullCatalog.items
+          .filter(
+            (item) =>
+              item.status === "available" &&
+              item.images.length > 0 &&
+              !isNonShoppingItem(item) &&
+              typeof item.priceDropPercent === "number" &&
+              item.priceDropPercent >= 3
+          )
+          .slice(0, 8)
+          .map(stripClientItem)
+      : [];
+    showcase = buildCategoryShowcase(fullCatalog.items);
+    mobileCategoryStats = buildMobileCategoryStats(fullCatalog.items);
+    mobileForYou = [];
+    mobileTrending = [];
+    mobileShops = [];
+    mobileListings = [];
+  }
+
+  const { facets, dataSource, dbError } = initialSearch;
+  const showMobileHome =
+    isPureDefaultLanding && !dbError && facets.totalCatalogCount > 0;
 
   const initialFilters: InitialFilterState = {
     q,
@@ -317,7 +448,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <SiteHeader
         shopCount={shops.length}
         availableCount={availableCount}
-        aiCount={aiCount > 0 ? facets.totalCatalogCount : 0}
+        aiCount={aiCount > 0 ? shoppingListingCount : 0}
         dataSource={dataSource}
       />
 
@@ -335,7 +466,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             shops={mobileShops}
             listings={mobileListings}
             shopCount={shops.length}
-            totalListings={facets.totalCatalogCount}
+            totalListings={shoppingListingCount}
             hasMore={initialSearch.page < initialSearch.totalPages}
           />
         )}
@@ -346,7 +477,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             shops={shops}
             freshDrops={freshDrops}
             priceDrops={priceDrops}
-            totalCatalogCount={facets.totalCatalogCount}
+            totalCatalogCount={shoppingListingCount}
             categoryCount={categoryCount}
             showcase={showcase}
             mobileStats={mobileCategoryStats}

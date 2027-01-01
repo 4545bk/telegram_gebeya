@@ -6,7 +6,7 @@ export type Locale = "en" | "am";
 export const TRANSLATIONS = {
   en: {
     brandSub: "Ethiopia's Telegram marketplace",
-    heroTitle: "Every Telegram shop in Ethiopia, one search.",
+    heroTitle: "Search 120+ Ethiopian Telegram shops in one place.",
     heroSubtitle:
       "Phones, electronics, fashion, shoes, furniture, beauty, and cars synced automatically from public channels with clean prices, sizes, and live availability.",
     statShops: "Shops",
@@ -74,7 +74,7 @@ export const TRANSLATIONS = {
     tabSell: "Sell",
     mobileAiMode: "AI Mode",
     mobileProducts: "Products",
-    mobileVerifiedShops: "Verified Shops",
+    mobileVerifiedShops: "Active Shops",
     mobileJobs: "Jobs",
     mobileSearchPlaceholder: "iphone bole, ጫማ size 42…",
     mobileSearchProducts: "Search products",
@@ -96,7 +96,7 @@ export const TRANSLATIONS = {
   },
   am: {
     brandSub: "የኢትዮጵያ ቴሌግራም የገበያ መድረክ",
-    heroTitle: "የኢትዮጵያ ቴሌግራም ሱቆች በአንድ ፍለጋ።",
+    heroTitle: "ከ120+ በላይ የኢትዮጵያ ቴሌግራም ሱቆችን በአንድ ቦታ ይፈልጉ።",
     heroSubtitle:
       "ስልኮች፣ ኤሌክትሮኒክስ፣ ፋሽን፣ ጫማ፣ የቤት እቃዎች፣ ውበት እና መኪኖች ከሕዝብ ቴሌግራም ቻናሎች በቀጥታ ከዋጋ፣ መጠን እና አሁናዊ ሁኔታ ጋር።",
     statShops: "ሱቆች",
@@ -163,7 +163,7 @@ export const TRANSLATIONS = {
     tabSell: "ይሽጡ",
     mobileAiMode: "AI ፍለጋ",
     mobileProducts: "እቃዎች",
-    mobileVerifiedShops: "የተረጋገጡ ሱቆች",
+    mobileVerifiedShops: "ንቁ ሱቆች",
     mobileJobs: "ስራዎች",
     mobileSearchPlaceholder: "iphone ቦሌ፣ ጫማ 42…",
     mobileSearchProducts: "እቃዎችን ይፈልጉ",

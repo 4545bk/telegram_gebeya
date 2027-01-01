@@ -317,7 +317,7 @@ export function SiteHeader({ compact = false }: SiteHeaderProps) {
                 href="/shops"
                 className="inline-flex min-h-9 shrink-0 items-center gap-1 font-medium text-ink-2 transition-colors hover:text-ink"
               >
-                {locale === "am" ? "የተረጋገጡ ሱቆች" : "Verified shops"}
+                {locale === "am" ? "ንቁ ሱቆች" : "Active shops"}
               </Link>
 
               <Link

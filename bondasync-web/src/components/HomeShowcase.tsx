@@ -130,7 +130,7 @@ export function HomeShowcase({
     shops:
       locale === "am"
         ? "የቴሌግራም ሱቅ ስም ይፈልጉ (ለምሳሌ @binabonda)..."
-        : "Search verified Ethiopian Telegram storefronts (@binabonda, etc.)...",
+        : "Search active Ethiopian Telegram shops (@binabonda, etc.)...",
     jobs:
       locale === "am"
         ? "የስራ ማስታወቂያ፣ ስኮላርሺፕ ወይም ኮርስ ይፈልጉ..."
@@ -197,7 +197,7 @@ export function HomeShowcase({
                   : "text-ink hover:text-accent"
               }`}
             >
-              {locale === "am" ? "ሱቆች" : "Verified Shops"}
+              {locale === "am" ? "ንቁ ሱቆች" : "Active Shops"}
             </button>
 
             <button
@@ -260,7 +260,7 @@ export function HomeShowcase({
               </span>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-ink">
-                  {locale === "am" ? "የተረጋገጡ የአዲስ ሱቆች" : "Verified Addis Shops"}
+                  {locale === "am" ? "ንቁ የኢትዮጵያ ሱቆች" : "Active Ethiopian Shops"}
                 </p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-ink-2 tabular-nums">
                   {shops.length} active channels · 0–100 Trust Score

@@ -7,6 +7,8 @@ on:
     - cron: "7,22,37,52 * * * *"
     # Daily Autonomous Snowball Discovery at 5 AM Addis time (UTC+3): mines forwarded & mentioned channels + auto-promotes high-trust shops
     - cron: "0 2 * * *"
+    # Daily Automated MongoDB -> Cloudflare R2 Encrypted Snapshot at 4 AM Addis time (UTC+3)
+    - cron: "0 1 * * *"
     # Zero-AI SOLD / price-edit re-poll + 90-day archive at 6 AM & 6 PM Addis time (UTC+3)
     - cron: "0 3,15 * * *"
     # Daily Ethiopia Deals Telegram channel auto-broadcast at 11 AM Addis time (UTC+3)
@@ -27,6 +29,7 @@ on:
           - backfill
           - discover
           - discover-promote
+          - backup
 
 concurrency:
   group: telegram-gebeya-ingest
@@ -97,6 +100,8 @@ jobs:
             MODE="${{ github.event.inputs.mode }}"
           elif [ "${{ github.event.schedule }}" = "0 3,15 * * *" ]; then
             MODE="repoll-sold"
+          elif [ "${{ github.event.schedule }}" = "0 1 * * *" ]; then
+            MODE="backup"
           elif [ "${{ github.event.schedule }}" = "0 2 * * *" ]; then
             MODE="discover-promote"
           elif [ "${{ github.event.schedule }}" = "7,22,37,52 * * * *" ]; then
@@ -126,6 +131,9 @@ jobs:
               ;;
             discover-promote)
               bun run discover.ts --limit=40 --auto-promote --max-promote=8
+              ;;
+            backup)
+              bun run backup.ts
               ;;
             *)
               bun run index.ts --concurrency=5

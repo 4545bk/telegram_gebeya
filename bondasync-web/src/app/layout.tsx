@@ -43,9 +43,9 @@ const SITE_URL =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "HuluTera (ሁሉ ተራ) — Every Ethiopian Telegram Shop, One Search",
+  title: "HuluTera (ሁሉ ተራ) — Search 120+ Ethiopian Telegram Shops in One Place",
   description:
-    "Search phones, electronics, fashion, shoes, furniture, cosmetics, cars, and more synced live from verified Ethiopian Telegram channels across Addis Ababa, Hawassa, Adama, Bahir Dar, Dire Dawa & Ethiopia. ሁሉ ተራ — የኢትዮጵያ ቴሌግራም ገበያ።",
+    "Search phones, electronics, fashion, shoes, furniture, cosmetics, cars, and more synced live from active public Ethiopian Telegram channels across Addis Ababa, Hawassa, Adama, Bahir Dar, Dire Dawa & Ethiopia. ሁሉ ተራ — የኢትዮጵያ ቴሌግራም ገበያ።",
   keywords: [
     "HuluTera",
     "ሁሉ ተራ",
@@ -105,9 +105,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   openGraph: {
-    title: "HuluTera (ሁሉ ተራ) — Every Ethiopian Telegram Shop, One Search",
+    title: "HuluTera (ሁሉ ተራ) — Search 120+ Ethiopian Telegram Shops in One Place",
     description:
-      "Every Telegram shop in Ethiopia, one search. Filter phones, electronics, fashion, shoes, furniture, beauty, and cars by ETB price, city, size, and live availability.",
+      "Search 120+ public Ethiopian Telegram shops in one place. Filter phones, electronics, fashion, shoes, furniture, beauty, and cars by ETB price, city, size, and live availability.",
     url: SITE_URL,
     siteName: "HuluTera (ሁሉ ተራ)",
     type: "website",
@@ -116,9 +116,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "HuluTera (ሁሉ ተራ) — Every Ethiopian Telegram Shop, One Search",
+    title: "HuluTera (ሁሉ ተራ) — Search 120+ Ethiopian Telegram Shops in One Place",
     description:
-      "Compare live ETB prices across verified Ethiopian Telegram shops in Addis Ababa, Hawassa, Bahir Dar, Adama & more.",
+      "Compare live ETB prices across 120+ active Ethiopian Telegram shops in Addis Ababa, Hawassa, Bahir Dar, Adama & more.",
   },
 };
 

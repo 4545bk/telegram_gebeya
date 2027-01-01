@@ -416,6 +416,41 @@ export function normalizeRecord(raw: RawIngestRecord): CatalogItem {
   };
 }
 
+export const NON_SHOPPING_CHANNEL_REGEX =
+  /(?:jobs?|vacanc|hiring|career|scholarship|freelance_ethio|effoyjobs|hahujobs|elelanjobs|ethiojob|eventsethiopia|gdgaddis|linkupaddis)/i;
+
+export function isShoppingShopChannel(
+  channel: string,
+  shopItems?: CatalogItem[]
+): boolean {
+  if (NON_SHOPPING_CHANNEL_REGEX.test(channel)) return false;
+  if (shopItems && shopItems.length > 0) {
+    const shoppingCount = shopItems.filter((i) => {
+      const sec = i.postType ?? "product";
+      return sec === "product" || sec === "real_estate";
+    }).length;
+    if (shoppingCount === 0) return false;
+  }
+  return true;
+}
+
+export function filterShoppingShops(
+  shops: ShopSummary[],
+  items?: CatalogItem[]
+): ShopSummary[] {
+  const byChannel = new Map<string, CatalogItem[]>();
+  if (items) {
+    for (const item of items) {
+      const list = byChannel.get(item.channel) ?? [];
+      list.push(item);
+      byChannel.set(item.channel, list);
+    }
+  }
+  return shops.filter((shop) =>
+    isShoppingShopChannel(shop.channel, byChannel.get(shop.channel))
+  );
+}
+
 export function buildShopSummaries(
   items: CatalogItem[],
   shopMetaMap?: Map<

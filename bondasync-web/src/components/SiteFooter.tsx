@@ -138,7 +138,7 @@ export function SiteFooter({ note }: SiteFooterProps) {
                   href="/shops"
                   className="transition-colors hover:text-accent hover:underline"
                 >
-                  {locale === "am" ? "የተረጋገጡ ሱቆች" : "Verified Shops"}
+                  {locale === "am" ? "ንቁ ሱቆች" : "Active Shops"}
                 </Link>
               </li>
               <li>

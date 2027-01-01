@@ -416,6 +416,27 @@ export function normalizeSearchDemandQuery(raw: string): string | null {
   return cleaned;
 }
 
+interface SearchDemandBufferEntry {
+  searches: number;
+  zeroResults: number;
+  lastResultCount: number;
+  lastFlushAt: number;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __htSearchDemandBuffer: Map<string, SearchDemandBufferEntry> | undefined;
+}
+
+function getSearchDemandBuffer(): Map<string, SearchDemandBufferEntry> {
+  if (!globalThis.__htSearchDemandBuffer) {
+    globalThis.__htSearchDemandBuffer = new Map();
+  }
+  return globalThis.__htSearchDemandBuffer;
+}
+
+const SEARCH_DEMAND_FLUSH_INTERVAL_MS = 10_000;
+
 export async function recordSearchDemand(input: {
   query: string;
   resultCount: number;
@@ -423,18 +444,45 @@ export async function recordSearchDemand(input: {
   const normalized = normalizeSearchDemandQuery(input.query);
   if (!normalized) return;
 
+  const dateKey = getAddisDateKey();
+  const key = `${dateKey}|${normalized}`;
+  const nowMs = Date.now();
+  const isZero = input.resultCount <= 0 ? 1 : 0;
+
+  // Coalesce burst search spikes (e.g. 5,000 TikTok clicks searching "iphone")
+  // into at most 1 MongoDB write per query every 10s so Atlas M0 never saturates.
+  const buffer = getSearchDemandBuffer();
+  const prev = buffer.get(key);
+  if (prev && nowMs - prev.lastFlushAt < SEARCH_DEMAND_FLUSH_INTERVAL_MS) {
+    prev.searches += 1;
+    prev.zeroResults += isZero;
+    prev.lastResultCount = input.resultCount;
+    return;
+  }
+
+  const flushSearches = (prev?.searches ?? 0) + 1;
+  const flushZero = (prev?.zeroResults ?? 0) + isZero;
+  buffer.set(key, {
+    searches: 0,
+    zeroResults: 0,
+    lastResultCount: input.resultCount,
+    lastFlushAt: nowMs,
+  });
+
+  if (buffer.size > 400) {
+    const oldest = buffer.keys().next().value;
+    if (oldest) buffer.delete(oldest);
+  }
+
   try {
     const db = await getMongoDb();
     if (!db) return;
 
-    const dateKey = getAddisDateKey();
     const now = new Date();
-    const isZero = input.resultCount <= 0 ? 1 : 0;
-
     await db.collection("search_demand_daily").updateOne(
       { date: dateKey, query: normalized },
       {
-        $inc: { searches: 1, zeroResults: isZero },
+        $inc: { searches: flushSearches, zeroResults: flushZero },
         $set: { lastResultCount: input.resultCount, updatedAt: now },
         $setOnInsert: { date: dateKey, query: normalized, createdAt: now },
       },

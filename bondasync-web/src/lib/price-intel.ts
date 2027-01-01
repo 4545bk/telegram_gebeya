@@ -219,9 +219,39 @@ export function annotateMarketDeals(items: CatalogItem[]): CatalogItem[] {
   });
 }
 
+export function extractStorageSpec(
+  item: Pick<CatalogItem, "title" | "size">
+): string | null {
+  const hay = `${item.title} ${item.size ?? ""}`;
+  const m = hay.match(/\b(32|64|128|256|512)\s*gb\b|\b([12])\s*tb\b/i);
+  if (!m) return null;
+  if (m[2]) return `${m[2]}TB`;
+  return `${m[1]}GB`;
+}
+
 /**
- * Stage 3: Computes a model -> brand -> category Ethiopia Fair Market Price Meter
- * with real p25/median/p75 percentiles and bait-price anomaly detection.
+ * Guardrail for flagship smartphones frequently targeted by Dubai clone/scam posts in Ethiopia.
+ * If an S23 Ultra / S24 Ultra / iPhone 15 Pro is listed below realistic Ethiopian used floors,
+ * NEVER label it a green "Great deal" — flag it `suspicious_low`.
+ */
+export function detectFlagshipFloorETB(
+  item: Pick<CatalogItem, "title" | "category">
+): number | null {
+  if (item.category === "phones") {
+    const t = item.title.toLowerCase();
+    if (/\b(?:iphone\s*16\s*pro|iphone\s*15\s*pro|s24\s*ultra|s25\s*ultra)\b/i.test(t)) {
+      return 70_000;
+    }
+    if (/\b(?:iphone\s*15|iphone\s*14\s*pro|s23\s*ultra|s22\s*ultra)\b/i.test(t)) {
+      return 55_000;
+    }
+  }
+  return null;
+}
+
+/**
+ * Stage 3 (Hardened): Computes a model (with storage & condition) -> brand -> category
+ * Ethiopia Fair Market Price Meter with strict clone/bait-price anomaly detection.
  */
 export function computeFairPriceMeter(
   target: CatalogItem,
@@ -239,21 +269,57 @@ export function computeFairPriceMeter(
       item.priceETB >= 150
   );
 
+  const flagshipFloor = detectFlagshipFloorETB(target);
+  const targetCluster = extractPriceClusterKey(target);
+  const targetStorage = extractStorageSpec(target);
+  const targetCond = target.condition !== "unknown" ? target.condition : null;
+
   let selectedPrices: number[] = [];
   let scopeLabel = target.category.charAt(0).toUpperCase() + target.category.slice(1);
   let scopeKind: FairPriceMeter["scopeKind"] = "category";
 
-  // 1. Model-level comps (sharpest signal, >= 3 priced listings)
-  const targetCluster = extractPriceClusterKey(target);
+  // 1. Model-level comps (strictly same model; refine by same storage & condition when >= 3 exist)
   if (targetCluster.key && targetCluster.label) {
-    const modelPrices = comparable
-      .filter((c) => extractPriceClusterKey(c).key === targetCluster.key)
-      .map((c) => c.priceETB!)
-      .sort((a, b) => a - b);
-    if (modelPrices.length >= 3) {
-      selectedPrices = modelPrices;
+    const modelMatches = comparable.filter(
+      (c) => extractPriceClusterKey(c).key === targetCluster.key
+    );
+    const exactStorageCond = modelMatches.filter((c) => {
+      const sOk = !targetStorage || extractStorageSpec(c) === targetStorage;
+      const cOk = !targetCond || c.condition === targetCond || c.condition === "unknown";
+      return sOk && cOk;
+    });
+
+    if (exactStorageCond.length >= 3) {
+      selectedPrices = exactStorageCond.map((c) => c.priceETB!).sort((a, b) => a - b);
+      scopeLabel = targetStorage
+        ? `${targetCluster.label} ${targetStorage}`
+        : targetCluster.label;
+      scopeKind = "model";
+    } else if (modelMatches.length >= 3) {
+      selectedPrices = modelMatches.map((c) => c.priceETB!).sort((a, b) => a - b);
       scopeLabel = targetCluster.label;
       scopeKind = "model";
+    } else if (flagshipFloor !== null) {
+      // Flagship phone with < 3 exact model comps: NEVER mix with cheap budget phones of the same brand!
+      if (target.priceETB < flagshipFloor) {
+        const estMedian = Math.round(flagshipFloor * 1.45);
+        return {
+          scopeLabel: targetStorage
+            ? `${targetCluster.label} ${targetStorage}`
+            : targetCluster.label,
+          scopeKind: "model",
+          sampleCount: Math.max(1, modelMatches.length),
+          minETB: flagshipFloor,
+          p25ETB: flagshipFloor,
+          medianETB: estMedian,
+          p75ETB: Math.round(flagshipFloor * 1.8),
+          maxETB: Math.round(flagshipFloor * 2.1),
+          percentVsMedian: Math.round(((estMedian - target.priceETB) / estMedian) * 100),
+          positionPercent: 4,
+          verdict: "suspicious_low",
+        };
+      }
+      return null;
     }
   }
 
@@ -296,7 +362,11 @@ export function computeFairPriceMeter(
   const positionPercent = Math.max(4, Math.min(96, Math.round(rawPos)));
 
   let verdict: FairPriceVerdict = "fair_price";
-  if (target.priceETB < medianETB * 0.28 && scopeKind !== "category") {
+  if (
+    (flagshipFloor !== null && target.priceETB < flagshipFloor) ||
+    target.priceETB < medianETB * 0.55 ||
+    percentVsMedian >= 45
+  ) {
     verdict = "suspicious_low";
   } else if (target.priceETB <= p25ETB && percentVsMedian >= 10) {
     verdict = "great_deal";

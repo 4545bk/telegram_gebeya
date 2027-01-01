@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   BarChart3,
+  Camera,
   Check,
   CheckCircle2,
   ExternalLink,
@@ -562,8 +563,93 @@ export function MerchantBoostTab({
   const [receiptRef, setReceiptRef] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const handleReceiptImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 3_200_000) {
+      setError("Receipt screenshot must be smaller than 3 MB.");
+      return;
+    }
+
+    setScanning(true);
+    setError(null);
+    setScanNote(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.readAsDataURL(file);
+      });
+
+      const res = await fetch("/api/merchant/receipt-scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: dataUrl,
+          mimeType: file.type || "image/jpeg",
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        isReceipt?: boolean;
+        transactionCode?: string | null;
+        amountETB?: number | null;
+        bankName?: string;
+        reasonIfInvalid?: string | null;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? "Could not scan screenshot. Please type the reference code manually.");
+        return;
+      }
+
+      if (!data.isReceipt) {
+        setError(
+          data.reasonIfInvalid ??
+            "That image does not look like a Telebirr or Ethiopian bank receipt."
+        );
+        return;
+      }
+
+      if (data.transactionCode) {
+        setReceiptRef(data.transactionCode);
+      }
+      if (data.bankName) {
+        const lower = data.bankName.toLowerCase();
+        if (lower.includes("telebirr")) setPaymentMethod("telebirr");
+        else if (lower.includes("cbe") || lower.includes("bank") || lower.includes("awash")) {
+          setPaymentMethod("cbe_bank");
+        }
+      }
+
+      const detectedSummary = [
+        data.bankName ? `${data.bankName}` : null,
+        data.transactionCode ? `Ref ${data.transactionCode}` : null,
+        data.amountETB ? `${data.amountETB.toLocaleString("en-US")} ETB` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      setScanNote(
+        detectedSummary
+          ? `Auto-filled from receipt: ${detectedSummary}`
+          : "Receipt scanned — please confirm your transaction reference below."
+      );
+    } catch {
+      setError("Could not read screenshot. Please type the transaction reference manually.");
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -581,15 +667,21 @@ export function MerchantBoostTab({
           note: note.trim() || null,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        autoApproved?: boolean;
+      };
       if (!res.ok) {
         setError(data.error ?? "Could not submit boost request.");
         return;
       }
       setReceiptRef("");
       setNote("");
+      setScanNote(null);
       setSuccess(
-        "Boost request submitted! Our Addis ops team verifies receipts quickly and activates your Featured badge."
+        data.message ??
+          "Boost request submitted! Our Addis ops team verifies receipts quickly and activates your Featured badge."
       );
       await onSubmitted();
     } finally {
@@ -646,6 +738,39 @@ export function MerchantBoostTab({
                 </button>
               );
             })}
+          </div>
+
+          <div className="rounded-2xl border border-dashed border-line-strong bg-surface-2/40 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-ink">
+                  Instant Telebirr / CBE Receipt Scanner (Optional)
+                </p>
+                <p className="text-[11px] text-ink-2">
+                  Upload your payment screenshot to auto-fill the transaction code &amp; verify Telebirr receipts directly with Ethio Telecom.
+                </p>
+              </div>
+              <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-accent">
+                {scanning ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" aria-hidden="true" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                )}
+                {scanning ? "Scanning..." : "Scan Receipt"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={scanning}
+                  onChange={(e) => void handleReceiptImageUpload(e)}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+            {scanNote && (
+              <p role="status" className="mt-2 text-[11px] font-semibold text-accent">
+                {scanNote}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

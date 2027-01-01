@@ -561,6 +561,57 @@ export function MerchantPortalClient({
         </div>
       )}
 
+      {/* Actionable Tips to Sell More */}
+      {overview && (
+        <section
+          aria-label="Tips to sell more on HuluTera"
+          className="mt-5 rounded-2xl border border-line bg-surface p-4"
+        >
+          <p className="text-xs font-bold text-ink">Simple Tips to Get More Buyers</p>
+          <ul className="mt-2 grid grid-cols-1 gap-2 text-xs text-ink-2 sm:grid-cols-3">
+            {(() => {
+              const noPriceCount = (overview.products ?? []).filter(
+                (p) => p.status === "available" && p.priceETB === null
+              ).length;
+              return (
+                <>
+                  <li className="rounded-xl border border-line bg-surface-2 p-2.5">
+                    <strong className="block text-ink">
+                      {noPriceCount > 0
+                        ? `Add ETB prices to ${noPriceCount} item${noPriceCount > 1 ? "s" : ""}`
+                        : "Great job — all live items have ETB prices"}
+                    </strong>
+                    <span className="mt-0.5 block text-[11px] text-ink-3">
+                      Priced listings rank higher on Google and get more direct buyer DMs.
+                    </span>
+                  </li>
+                  <li className="rounded-xl border border-line bg-surface-2 p-2.5">
+                    <strong className="block text-ink">
+                      {shop?.botConnected
+                        ? "Instant Bot Sync is active"
+                        : "Connect @HuluTeraBot as admin"}
+                    </strong>
+                    <span className="mt-0.5 block text-[11px] text-ink-3">
+                      {shop?.botConnected
+                        ? "New Telegram posts publish to your storefront in under 2 seconds."
+                        : "Add our bot to your channel so new posts & sold updates sync live."}
+                    </span>
+                  </li>
+                  <li className="rounded-xl border border-line bg-surface-2 p-2.5">
+                    <strong className="block text-ink">
+                      Put hulutera.com/s/{channel} in your TikTok bio
+                    </strong>
+                    <span className="mt-0.5 block text-[11px] text-ink-3">
+                      Let TikTok viewers filter your stock by price instead of asking &ldquo;how much?&rdquo; in comments.
+                    </span>
+                  </li>
+                </>
+              );
+            })()}
+          </ul>
+        </section>
+      )}
+
       {/* KPI Cards */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-line bg-surface p-4">

@@ -514,7 +514,9 @@ export function ProductDetailPageClient({
                   -{item.priceDropPercent}%
                 </span>
               </>
-            ) : item.dealPercentBelowMedian ? (
+            ) : !priceMeter &&
+              item.dealPercentBelowMedian &&
+              item.dealPercentBelowMedian < 45 ? (
               <span className="rounded bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent tabular-nums">
                 -{item.dealPercentBelowMedian}% avg
               </span>
