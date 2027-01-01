@@ -97,3 +97,29 @@ export function HuluTeraLogo({
 
   return svgMark;
 }
+
+/**
+ * Compact centered brand loader: animated HuluTera squircle (Telegram paper plane
+ * launching from the right leg of H) + 3 rhythmic loading dots underneath.
+ */
+export function HuluTeraLoadingCard() {
+  return (
+    <div className="ht-loader-enter flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface/95 px-6 py-4 shadow-card">
+      <HuluTeraLogo variant="badge" animated className="h-14 w-14" />
+      <div className="flex items-center gap-1.5" aria-hidden="true">
+        <span
+          className="ht-dot size-1.5 rounded-full bg-brand"
+          style={{ animationDelay: "0ms" }}
+        />
+        <span
+          className="ht-dot size-1.5 rounded-full bg-brand"
+          style={{ animationDelay: "160ms" }}
+        />
+        <span
+          className="ht-dot size-1.5 rounded-full bg-brand"
+          style={{ animationDelay: "320ms" }}
+        />
+      </div>
+    </div>
+  );
+}

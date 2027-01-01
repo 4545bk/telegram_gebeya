@@ -1,12 +1,12 @@
-import { HuluTeraLogo } from "@/components/HuluTeraLogo";
+import { HuluTeraLoadingCard } from "@/components/HuluTeraLogo";
 
 export default function HomeLoading() {
   return (
     <div className="min-h-dvh bg-canvas text-ink">
       <div className="h-15 bg-brand sm:h-[68px]" />
       <main className="ios-enter mx-auto max-w-[1680px] px-3 py-6 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-col items-center justify-center gap-2 py-4">
-          <HuluTeraLogo variant="badge" animated className="h-14 w-14" />
+        <div className="mb-6 flex flex-col items-center justify-center py-4">
+          <HuluTeraLoadingCard />
         </div>
 
         {/* Product Grid Skeleton */}

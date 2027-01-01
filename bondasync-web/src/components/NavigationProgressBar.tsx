@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { HuluTeraLogo } from "./HuluTeraLogo";
+import { HuluTeraLoadingCard } from "./HuluTeraLogo";
 
 function ProgressBarInner() {
   const pathname = usePathname();
@@ -45,10 +45,11 @@ function ProgressBarInner() {
       }, 140);
     }, 40);
 
-    // Lightweight, non-dimming floating HuluTera pill appears ONLY if a slow network fetch takes >260ms
+    // Centered animated HuluTera logo + 3 dots only appears if navigation takes >180ms
+    // (so instant cached/prefetched transitions never flash awkwardly)
     overlayTimerRef.current = setTimeout(() => {
       setShowLogoOverlay(true);
-    }, 260);
+    }, 180);
 
     // Safety cap: never stay stuck if a navigation is cancelled or returns 204
     safetyTimerRef.current = setTimeout(() => {
@@ -173,17 +174,9 @@ function ProgressBarInner() {
           role="status"
           aria-live="polite"
           aria-label="Loading page"
-          className="pointer-events-none fixed inset-x-0 top-[calc(4.5rem+var(--safe-top))] z-[65] flex justify-center sm:top-[calc(5.25rem+var(--safe-top))]"
+          className="pointer-events-none fixed inset-0 z-[65] flex items-center justify-center bg-canvas/15"
         >
-          <div className="ht-loader-enter inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 shadow-card">
-            <HuluTeraLogo variant="badge" animated className="h-7 w-7 rounded-lg" />
-            <span
-              className="font-display text-xs font-bold tracking-tight text-brand"
-              translate="no"
-            >
-              HuluTera
-            </span>
-          </div>
+          <HuluTeraLoadingCard />
         </div>
       )}
     </>

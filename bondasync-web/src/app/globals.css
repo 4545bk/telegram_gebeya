@@ -276,6 +276,19 @@ select {
   }
 }
 
+@keyframes ht-dot-wave {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3.5px) scale(1.1);
+  }
+}
+
 .ht-plane-anim {
   transform-box: fill-box;
   transform-origin: center;
@@ -295,7 +308,11 @@ select {
 }
 
 .ht-loader-enter {
-  animation: ht-loader-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ht-loader-fade-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ht-dot {
+  animation: ht-dot-wave 1.05s cubic-bezier(0.32, 0.72, 0, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
