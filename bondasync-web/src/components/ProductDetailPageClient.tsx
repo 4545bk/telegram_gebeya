@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   Flag,
@@ -1216,6 +1217,17 @@ export function ProductDetailPageClient({
                     <Copy className="h-4 w-4" aria-hidden="true" />
                   )}
                 </button>
+                <a
+                  href={`/api/og/deal/${encodeURIComponent(item.channel)}/${item.messageId}?format=story`}
+                  download={`hulutera-${item.channel}-${item.messageId}.png`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={locale === "am" ? "የዲል ፖስተር አውርድ (9:16)" : "Download Story Deal Poster (9:16)"}
+                  aria-label={locale === "am" ? "የዲል ፖስተር አውርድ" : "Download Story Deal Poster"}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface-2 text-ink hover:border-line-strong hover:text-accent"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                </a>
               </div>
 
               <div className="flex items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-ink-3">

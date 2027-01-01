@@ -31,6 +31,8 @@ import {
   type SyncTier,
 } from "./db";
 import { extractExplicitPriceETB, tryFastExtract } from "./extract-fast";
+import { computeImageDHash } from "./image-hash";
+import { syncProductsToMeilisearch } from "./meilisearch";
 import {
   CATEGORIES,
   POST_TYPES,
@@ -1432,6 +1434,9 @@ async function runSyncPass(
           primaryImageWebp,
           webpStats
         );
+        const imageHash = primaryImageWebp
+          ? await computeImageDHash(primaryImageWebp)
+          : null;
 
         const storedRecord: StoredListing = {
           aiExtracted: true,
@@ -1478,6 +1483,7 @@ async function runSyncPass(
             employmentType: storedRecord.employmentType ?? null,
             applyUrl: storedRecord.applyUrl ?? null,
             images: storedRecord.images,
+            ...(imageHash ? { imageHash } : {}),
             sourcePhotoCount: storedRecord.sourcePhotoCount,
             status: storedRecord.status,
             postedAt: storedRecord.postedAt ? new Date(storedRecord.postedAt) : null,
@@ -1696,6 +1702,30 @@ async function runSyncPass(
       webpTotalBytes: webpStats.totalBytes,
       errors: jobErrors.slice(0, 50),
     });
+
+    if (process.env.MEILISEARCH_URL?.trim()) {
+      const recentDocs = await mongo.products
+        .find({ isProduct: { $ne: false }, archived: { $ne: true } })
+        .sort({ updatedAt: -1 })
+        .limit(500)
+        .toArray();
+      await syncProductsToMeilisearch(
+        recentDocs.map((d) => ({
+          id: `${d.channel}-${d.messageId}`,
+          channel: d.channel,
+          messageId: d.messageId,
+          title: d.title ?? `Listing #${d.messageId}`,
+          category: d.category,
+          postType: d.postType ?? "product",
+          brand: d.brand ?? null,
+          location: d.location ?? null,
+          size: d.size ?? null,
+          priceETB: d.priceETB ?? null,
+          status: d.status,
+          postedAtTs: d.postedAt ? new Date(d.postedAt).getTime() : 0,
+        }))
+      );
+    }
   }
 
   console.log("\n=== Per-Channel Summary ===");

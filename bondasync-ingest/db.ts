@@ -63,6 +63,7 @@ export interface ProductDocument {
   employmentType?: string | null;
   applyUrl?: string | null;
   images: string[];
+  imageHash?: string | null;
   sourcePhotoCount: number;
   status: ListingStatus;
   soldReports: number;

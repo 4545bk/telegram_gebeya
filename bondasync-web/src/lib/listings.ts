@@ -94,6 +94,7 @@ export interface RawIngestRecord {
   condition?: Condition;
   priceETB?: number | null;
   priceHistory?: Array<{ priceETB: number; recordedAt?: string | Date }>;
+  imageHash?: string | null;
   currency?: "ETB";
   phone?: string | null;
   location?: string | null;
@@ -392,6 +393,15 @@ export function normalizeRecord(raw: RawIngestRecord): CatalogItem {
     priceETB,
     previousPriceETB,
     priceDropPercent,
+    priceHistory: Array.isArray(raw.priceHistory)
+      ? raw.priceHistory
+          .filter((pt) => typeof pt.priceETB === "number" && pt.priceETB > 0)
+          .map((pt) => ({
+            priceETB: pt.priceETB,
+            recordedAt: toIsoDate(pt.recordedAt ?? null) ?? "",
+          }))
+      : undefined,
+    imageHash: typeof raw.imageHash === "string" ? raw.imageHash : null,
     currency: "ETB",
     phone,
     location: aiExtracted ? (raw.location ?? null) : null,
@@ -712,6 +722,7 @@ async function fetchCatalogFresh(
                 condition: 1,
                 priceETB: 1,
                 priceHistory: 1,
+                imageHash: 1,
                 currency: 1,
                 phone: 1,
                 location: 1,

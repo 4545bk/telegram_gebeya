@@ -10,6 +10,8 @@ on:
     - cron: "0 3,15 * * *"
     # Daily Ethiopia Deals Telegram channel auto-broadcast at 11 AM Addis time (UTC+3)
     - cron: "0 8 * * *"
+    # Weekly Sunday Merchant Performance Digest at 9 AM Addis time (UTC+3)
+    - cron: "0 6 * * 0"
   workflow_dispatch:
     inputs:
       mode:
@@ -85,6 +87,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.R2_ACCOUNT_ID }}
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          MEILISEARCH_URL: ${{ secrets.MEILISEARCH_URL }}
+          MEILISEARCH_API_KEY: ${{ secrets.MEILISEARCH_API_KEY }}
           NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL || 'https://hulutera.com' }}
           MAX_CANDIDATES_PER_CHANNEL: "12"
         run: |
@@ -140,6 +144,7 @@ jobs:
                 "https://www.hulutera.com/",
                 "https://www.hulutera.com/trending",
                 "https://www.hulutera.com/shops",
+                "https://www.hulutera.com/map",
                 "https://www.hulutera.com/feed.xml",
                 "https://www.hulutera.com/city/addis-ababa",
                 "https://www.hulutera.com/city/hawassa",
@@ -167,5 +172,19 @@ jobs:
             exit 0
           fi
           curl -sS -X POST "https://www.hulutera.com/api/cron/daily-deals" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json"
+
+      - name: Send Sunday Merchant Performance Digest (9 AM Addis)
+        if: github.event.schedule == '0 6 * * 0'
+        continue-on-error: true
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET not set in GitHub secrets; skipping Sunday merchant digest."
+            exit 0
+          fi
+          curl -sS -X POST "https://www.hulutera.com/api/cron/merchant-digest" \
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "Content-Type: application/json"

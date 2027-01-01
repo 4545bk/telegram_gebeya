@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getMongoDb } from "@/lib/mongo";
@@ -16,13 +17,18 @@ function getStartDate7d(): string {
  * and encourages adding `hulutera.com/s/<handle>` to their TikTok/Telegram bio.
  */
 export async function POST(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
+  const expected =
+    process.env.CRON_SECRET?.trim() ||
+    process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
   const provided =
     request.headers.get("x-cron-secret")?.trim() ??
-    request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  const authorized =
-    (Boolean(cronSecret) && provided === cronSecret) ||
-    (await isAdminAuthenticated());
+    request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ??
+    "";
+  const cronOk =
+    Boolean(expected) &&
+    provided.length === expected!.length &&
+    timingSafeEqual(Buffer.from(provided), Buffer.from(expected!));
+  const authorized = cronOk || (await isAdminAuthenticated());
 
   if (!authorized) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
