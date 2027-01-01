@@ -48,6 +48,7 @@ import {
   verifyMerchantMagicToken,
   verifyMerchantSessionToken,
 } from "./merchant-auth";
+import { buildProductPageJsonLd } from "./product-schema";
 import {
   buildBuyerContactLink,
   buildOfferTelegramDeepLink,
@@ -874,5 +875,68 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     const furnSub = homeGroup.subs.find((s) => s.slug === "furniture")!;
     expect(buildMobileCategoryHref(homeGroup)).toBe("/c/home");
     expect(buildMobileCategoryHref(homeGroup, furnSub)).toBe("/c/furniture");
+  });
+
+  it("emits Google Merchant-compliant Product JSON-LD for priced visual items and clean WebPage for price-on-request/jobs", () => {
+    const pricedPhone = makeItem({
+      id: "seo-1",
+      channel: "bole_phones",
+      messageId: 501,
+      title: "iPhone 15 Pro 256GB",
+      category: "phones",
+      brand: "Apple",
+      priceETB: 98000,
+      images: ["https://cdn.hulutera.com/iphone15.webp"],
+      condition: "new",
+    });
+    const pricedSchema = buildProductPageJsonLd(
+      pricedPhone,
+      null,
+      "https://www.hulutera.com",
+      new Date("2027-01-01T00:00:00.000Z")
+    ) as { "@graph": Array<Record<string, unknown>> };
+    const productNode = pricedSchema["@graph"].find((n) => n["@type"] === "Product") as Record<string, unknown>;
+    const breadcrumbNode = pricedSchema["@graph"].find((n) => n["@type"] === "BreadcrumbList");
+    expect(productNode).toBeDefined();
+    expect(breadcrumbNode).toBeDefined();
+    expect(productNode.image).toEqual(["https://cdn.hulutera.com/iphone15.webp"]);
+    expect(productNode.sku).toBe("bole_phones-501");
+    expect(productNode.brand).toEqual({ "@type": "Brand", name: "Apple" });
+    const offers = productNode.offers as Record<string, unknown>;
+    expect(offers.price).toBe(98000);
+    expect(offers.priceCurrency).toBe("ETB");
+    expect(offers.url).toBe("https://www.hulutera.com/p/bole_phones/501");
+    expect(offers.shippingDetails).toBeDefined();
+    expect(offers.hasMerchantReturnPolicy).toBeDefined();
+
+    // Price-on-request item must NOT emit incomplete Product with missing offers.price
+    const porItem = makeItem({
+      id: "seo-2",
+      channel: "bkcomputers",
+      messageId: 502,
+      priceETB: null,
+      images: ["https://cdn.hulutera.com/rog.webp"],
+    });
+    const porSchema = buildProductPageJsonLd(porItem, null, "https://www.hulutera.com") as {
+      "@graph": Array<Record<string, unknown>>;
+    };
+    expect(porSchema["@graph"].some((n) => n["@type"] === "Product")).toBe(false);
+    expect(porSchema["@graph"].some((n) => n["@type"] === "WebPage")).toBe(true);
+    expect(porSchema["@graph"].some((n) => n["@type"] === "BreadcrumbList")).toBe(true);
+
+    // Photo-less or job post must NOT emit Product with missing image
+    const noPhotoItem = makeItem({
+      id: "seo-3",
+      channel: "hahujobs",
+      messageId: 503,
+      postType: "job",
+      priceETB: 40000,
+      images: [],
+    });
+    const jobSchema = buildProductPageJsonLd(noPhotoItem, null, "https://www.hulutera.com") as {
+      "@graph": Array<Record<string, unknown>>;
+    };
+    expect(jobSchema["@graph"].some((n) => n["@type"] === "Product")).toBe(false);
+    expect(jobSchema["@graph"].some((n) => n["@type"] === "WebPage")).toBe(true);
   });
 });

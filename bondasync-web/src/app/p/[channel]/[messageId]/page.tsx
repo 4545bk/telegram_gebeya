@@ -5,6 +5,7 @@ import { ProductDetailPageClient } from "@/components/ProductDetailPageClient";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { loadProductWithSimilar } from "@/lib/listings";
+import { buildProductPageJsonLd, CANONICAL_SITE_URL } from "@/lib/product-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -39,13 +40,18 @@ export async function generateMetadata({
   ].filter(Boolean);
   const description = `${detailBits.join(" · ")} from @${item.channel} on HuluTera.`;
   const ogImage = item.images[0];
+  const canonicalUrl = `${CANONICAL_SITE_URL}/p/${encodeURIComponent(item.channel)}/${item.messageId}`;
 
   return {
     title,
     description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
     openGraph: {
       title,
       description,
+      url: canonicalUrl,
       type: "website",
       ...(ogImage ? { images: [{ url: ogImage, alt: item.title }] } : {}),
     },
@@ -76,29 +82,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     notFound();
   }
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: item.title,
-    description: item.rawCaption || item.title,
-    image: item.images,
-    category: CATEGORY_META[item.category].label,
-    ...(item.brand ? { brand: { "@type": "Brand", name: item.brand } } : {}),
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "ETB",
-      ...(item.priceETB !== null ? { price: item.priceETB } : {}),
-      availability:
-        item.status === "sold"
-          ? "https://schema.org/OutOfStock"
-          : "https://schema.org/InStock",
-      url: item.postUrl,
-      seller: {
-        "@type": "Organization",
-        name: shop?.name || `@${item.channel}`,
-      },
-    },
-  };
+  const jsonLd = buildProductPageJsonLd(item, shop);
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">
