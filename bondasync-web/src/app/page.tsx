@@ -341,7 +341,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           />
         )}
 
-        <div className={showMobileHome ? "hidden md:block" : "block"}>
+        {/* Desktop hero & recently viewed: ALWAYS desktop-only (>= 768px) so mobile never falls back to the old 3-feature-block hero */}
+        <div className="hidden md:block">
           <HomeShowcase
             shops={shops}
             freshDrops={freshDrops}
@@ -354,56 +355,59 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           />
 
           {isLandingView && <RecentlyViewedStrip />}
+        </div>
 
-          {/* Global Searchable Catalog */}
-          <div id="catalog-section" className="scroll-mt-24">
-            {dbError ? (
-              <div
-                role="alert"
-                className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-sm text-ink"
-              >
-                <h2 className="font-display text-lg font-semibold text-danger">
-                  Database connection issue
-                </h2>
-                <p className="mt-1.5 text-ink-2">
-                  Check your <code className="font-semibold text-ink">MONGODB_URI</code>{" "}
-                  and <code className="font-semibold text-ink">MONGODB_DB</code>{" "}
-                  environment variables and confirm Atlas Network Access allows{" "}
-                  <code className="font-semibold text-ink">0.0.0.0/0</code>.
-                </p>
-                <p className="mt-2 break-words font-mono text-xs text-danger">
-                  {dbError}
-                </p>
-                <div className="mt-4">
-                  <RetryButton />
-                </div>
+        {/* Global Searchable Catalog: hidden on clean mobile landing (MobileHome handles it), shown on mobile search/filter URLs and always on desktop */}
+        <div
+          id="catalog-section"
+          className={`scroll-mt-24 ${showMobileHome ? "hidden md:block" : "block pt-3 md:pt-0"}`}
+        >
+          {dbError ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-sm text-ink"
+            >
+              <h2 className="font-display text-lg font-semibold text-danger">
+                Database connection issue
+              </h2>
+              <p className="mt-1.5 text-ink-2">
+                Check your <code className="font-semibold text-ink">MONGODB_URI</code>{" "}
+                and <code className="font-semibold text-ink">MONGODB_DB</code>{" "}
+                environment variables and confirm Atlas Network Access allows{" "}
+                <code className="font-semibold text-ink">0.0.0.0/0</code>.
+              </p>
+              <p className="mt-2 break-words font-mono text-xs text-danger">
+                {dbError}
+              </p>
+              <div className="mt-4">
+                <RetryButton />
               </div>
-            ) : facets.totalCatalogCount === 0 ? (
-              <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-                <h2 className="font-display text-lg font-semibold text-ink">
-                  No synced listings found yet
-                </h2>
-                <p className="mt-2 text-sm text-ink-2">
-                  Run{" "}
-                  <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
-                    bun run index.ts
-                  </code>{" "}
-                  inside{" "}
-                  <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
-                    bondasync-ingest/
-                  </code>{" "}
-                  and refresh this page.
-                </p>
-              </div>
-            ) : (
-              <CatalogBrowser
-                key={`${q}|${sector}|${category}|${shop}|${page}|${sort}`}
-                initialSearch={initialSearch}
-                initialFilters={initialFilters}
-                showShopFilter
-              />
-            )}
-          </div>
+            </div>
+          ) : facets.totalCatalogCount === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
+              <h2 className="font-display text-lg font-semibold text-ink">
+                No synced listings found yet
+              </h2>
+              <p className="mt-2 text-sm text-ink-2">
+                Run{" "}
+                <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
+                  bun run index.ts
+                </code>{" "}
+                inside{" "}
+                <code className="rounded bg-surface-2 px-2 py-0.5 font-semibold text-ink">
+                  bondasync-ingest/
+                </code>{" "}
+                and refresh this page.
+              </p>
+            </div>
+          ) : (
+            <CatalogBrowser
+              key={`${q}|${sector}|${category}|${shop}|${page}|${sort}`}
+              initialSearch={initialSearch}
+              initialFilters={initialFilters}
+              showShopFilter
+            />
+          )}
         </div>
       </main>
 
