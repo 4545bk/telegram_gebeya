@@ -2,8 +2,9 @@ name: Telegram Gebeya Auto-Sync
 
 on:
   schedule:
-    # Stage 1 Autonomous Growth: every 15 minutes (top-of-hour = Full Sync, :15/:30/:45 = Fast Hot-Tier Sync)
-    - cron: "*/15 * * * *"
+    # Stage 1 Autonomous Growth: every 15 minutes on off-peak minutes (:07 = Full Sync, :22/:37/:52 = Fast Hot-Tier Sync)
+    # Off-peak minutes avoid GitHub Actions' global :00/:15/:30/:45 cron rush and reduce throttling.
+    - cron: "7,22,37,52 * * * *"
     # Daily Autonomous Snowball Discovery at 5 AM Addis time (UTC+3): mines forwarded & mentioned channels + auto-promotes high-trust shops
     - cron: "0 2 * * *"
     # Zero-AI SOLD / price-edit re-poll + 90-day archive at 6 AM & 6 PM Addis time (UTC+3)
@@ -98,7 +99,7 @@ jobs:
             MODE="repoll-sold"
           elif [ "${{ github.event.schedule }}" = "0 2 * * *" ]; then
             MODE="discover-promote"
-          elif [ "${{ github.event.schedule }}" = "*/15 * * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "7,22,37,52 * * * *" ]; then
             MINUTE=$((10#$(date -u +%M)))
             if [ "$MINUTE" -lt 15 ]; then
               MODE="sync"

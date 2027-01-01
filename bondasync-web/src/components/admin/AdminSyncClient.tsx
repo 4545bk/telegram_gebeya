@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   Clock,
   Cpu,
+  ExternalLink,
+  Loader2,
+  Play,
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
@@ -59,6 +62,8 @@ export function AdminSyncClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [replaying, setReplaying] = useState(false);
+  const [triggering, setTriggering] = useState(false);
+  const [manualUrl, setManualUrl] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const loadSync = useCallback(async () => {
@@ -108,6 +113,44 @@ export function AdminSyncClient() {
     }
   };
 
+  const triggerSyncNow = async (mode: "sync" | "hot-sync" = "sync") => {
+    setTriggering(true);
+    setFeedback(null);
+    setManualUrl(null);
+    try {
+      const res = await fetch("/api/admin/sync/trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        needsManualTrigger?: boolean;
+        manualUrl?: string;
+        actionsUrl?: string;
+        message?: string;
+        error?: string;
+      };
+      if (json.ok) {
+        setFeedback(
+          json.message ?? "Dispatched GitHub Actions sync! Refresh in ~90s."
+        );
+        if (json.actionsUrl) setManualUrl(json.actionsUrl);
+      } else if (json.needsManualTrigger && json.manualUrl) {
+        setManualUrl(json.manualUrl);
+        setFeedback(
+          "Click 'Open GitHub Actions' below → Run workflow (or add GITHUB_WORKFLOW_TOKEN in Vercel for 1-click API dispatch)."
+        );
+        window.open(json.manualUrl, "_blank", "noopener,noreferrer");
+      } else {
+        setFeedback(json.error ?? "Could not trigger workflow.");
+        if (json.manualUrl) setManualUrl(json.manualUrl);
+      }
+    } finally {
+      setTriggering(false);
+    }
+  };
+
   const totalFastPath = (data?.jobs ?? []).reduce((s, j) => s + j.fastPathParsed, 0);
   const totalGemini = (data?.jobs ?? []).reduce((s, j) => s + j.geminiParsed, 0);
   const fastPathPct =
@@ -134,13 +177,26 @@ export function AdminSyncClient() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={triggering}
+            onClick={() => void triggerSyncNow("sync")}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+          >
+            {triggering ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            Trigger Sync Now
+          </button>
           {data && data.failingShops.length > 0 && (
             <button
               type="button"
               disabled={replaying}
               onClick={() => void replay({ replayAll: true })}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-gold/40 bg-gold-soft px-3.5 text-xs font-semibold text-gold hover:bg-gold hover:text-accent-ink disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               Replay {data.failingShops.length} Failing
@@ -159,8 +215,19 @@ export function AdminSyncClient() {
       </div>
 
       {feedback && (
-        <div className="mb-4 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-xs font-medium text-accent">
-          {feedback}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-xs font-medium text-accent">
+          <span>{feedback}</span>
+          {manualUrl && (
+            <a
+              href={manualUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-bold underline"
+            >
+              Open GitHub Actions
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          )}
         </div>
       )}
 

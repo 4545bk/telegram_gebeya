@@ -108,10 +108,12 @@ export async function GET(request: Request) {
 
   const staleSyncWarning =
     workerLagMinutes !== null && workerLagMinutes > 90;
+  const criticalSyncLag =
+    workerLagMinutes !== null && workerLagMinutes > 360;
 
   const status: "healthy" | "degraded" | "down" = !mongoConnected
     ? "down"
-    : staleSyncWarning ||
+    : criticalSyncLag ||
         failingChannels >= 10 ||
         r2.reachable === false
       ? "degraded"
