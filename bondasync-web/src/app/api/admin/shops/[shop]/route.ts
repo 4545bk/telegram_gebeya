@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { recordAdminAudit } from "@/lib/admin-audit";
 import { invalidateCatalogCache } from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
 
@@ -24,6 +25,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     isActive?: unknown;
     featured?: unknown;
     claimed?: unknown;
+    syncTier?: unknown;
     approveClaim?: unknown;
     rejectClaim?: unknown;
     resetHealth?: unknown;
@@ -40,6 +42,13 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (typeof body.isActive === "boolean") updateSet.isActive = body.isActive;
   if (typeof body.featured === "boolean") updateSet.featured = body.featured;
   if (typeof body.claimed === "boolean") updateSet.claimed = body.claimed;
+  if (
+    body.syncTier === "hot" ||
+    body.syncTier === "warm" ||
+    body.syncTier === "cold"
+  ) {
+    updateSet.syncTier = body.syncTier;
+  }
 
   if (body.approveClaim === true) {
     updateSet.claimed = true;
@@ -61,5 +70,12 @@ export async function PATCH(request: Request, context: RouteContext) {
     .updateOne({ telegramHandle: channel }, { $set: updateSet });
 
   invalidateCatalogCache();
+  const changedFields = Object.keys(updateSet).filter((k) => k !== "updatedAt");
+  void recordAdminAudit({
+    action: "shop.update",
+    target: `@${channel}`,
+    details: changedFields.join(", "),
+    request,
+  });
   return NextResponse.json({ ok: true, channel, updated: updateSet });
 }

@@ -5,6 +5,7 @@ import {
   isAdminConfigured,
   verifyAdminPassword,
 } from "@/lib/admin-auth";
+import { recordAdminAudit } from "@/lib/admin-audit";
 import { checkRateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 import {
   getRequestClientContext,
@@ -34,6 +35,12 @@ export async function POST(request: Request) {
   const password = typeof body.password === "string" ? body.password : "";
 
   if (!verifyAdminPassword(password)) {
+    void recordAdminAudit({
+      action: "admin.login",
+      outcome: "denied",
+      details: "Invalid password rejected",
+      request,
+    });
     void sendAdminTelegramAlert({
       severity: "warning",
       title: "Failed Admin Login Attempt",
@@ -52,6 +59,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unable to create session." }, { status: 500 });
   }
 
+  void recordAdminAudit({
+    action: "admin.login",
+    outcome: "ok",
+    details: "Admin session issued",
+    request,
+  });
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(ADMIN_COOKIE_NAME, token, {
     httpOnly: true,
@@ -63,7 +77,12 @@ export async function POST(request: Request) {
   return response;
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  void recordAdminAudit({
+    action: "admin.logout",
+    outcome: "ok",
+    request,
+  });
   const response = NextResponse.json({ ok: true });
   response.cookies.set(ADMIN_COOKIE_NAME, "", {
     httpOnly: true,

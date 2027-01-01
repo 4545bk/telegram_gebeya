@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { recordAdminAudit } from "@/lib/admin-audit";
 import { invalidateCatalogCache } from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
 
@@ -69,6 +70,12 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
     invalidateCatalogCache();
   }
+
+  void recordAdminAudit({
+    action: `boost.${nextStatus}`,
+    target: `@${existing.channel} (${cleanId})`,
+    request,
+  });
 
   return NextResponse.json({ ok: true, boostId: cleanId, status: nextStatus });
 }

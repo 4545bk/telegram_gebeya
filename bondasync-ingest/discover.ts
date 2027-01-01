@@ -424,7 +424,7 @@ async function main() {
 
   try {
     if (mongo) {
-      const [shops, products] = await Promise.all([
+      const [shops, products, blockedDocs] = await Promise.all([
         mongo.shops
           .find({}, { projection: { telegramHandle: 1, bio: 1 } })
           .toArray(),
@@ -433,8 +433,15 @@ async function main() {
           .sort({ postedAt: -1 })
           .limit(2000)
           .toArray(),
+        mongo.db
+          .collection<{ channel: string }>("blocked_channels")
+          .find({}, { projection: { channel: 1 } })
+          .toArray(),
       ]);
 
+      for (const b of blockedDocs) {
+        if (b.channel) known.add(b.channel.toLowerCase());
+      }
       for (const s of shops) known.add(s.telegramHandle.toLowerCase());
       for (const s of shops) collect(s.telegramHandle.toLowerCase(), s.bio);
       for (const p of products) collect(p.channel.toLowerCase(), p.rawCaption);

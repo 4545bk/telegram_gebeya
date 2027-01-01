@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { recordAdminAudit } from "@/lib/admin-audit";
 import { invalidateCatalogCache } from "@/lib/listings";
 import { getMongoDb } from "@/lib/mongo";
 
@@ -53,5 +54,10 @@ export async function POST(request: Request) {
   }
 
   invalidateCatalogCache();
+  void recordAdminAudit({
+    action: `listing.report_${action}`,
+    target: `@${channel}/${messageId}`,
+    request,
+  });
   return NextResponse.json({ ok: true, channel, messageId, action });
 }

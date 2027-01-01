@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminPushClient } from "@/components/AdminPushClient";
-import { SiteHeader } from "@/components/SiteHeader";
 import { isAdminAuthenticated, isAdminConfigured } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +17,5 @@ export default async function AdminPushPage() {
     redirect("/admin");
   }
 
-  return (
-    <div className="min-h-dvh bg-canvas text-ink">
-      <SiteHeader compact />
-      <AdminPushClient />
-    </div>
-  );
+  return <AdminPushClient />;
 }

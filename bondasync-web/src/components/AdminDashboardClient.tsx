@@ -1,22 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   BarChart3,
   Check,
+  Compass,
   ExternalLink,
+  Globe,
   KeyRound,
   Loader2,
   Lock,
   LogOut,
   Plus,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Star,
   Store,
+  Wallet,
   X,
   Zap,
 } from "lucide-react";
@@ -98,6 +105,19 @@ interface AdminOverview {
     productViews: number;
     telegramClicks: number;
   };
+  kpis?: {
+    totalLiveListings: number;
+    activeShops: number;
+    totalShops: number;
+    newListings24h: number;
+    views24h: number;
+    clicks24h: number;
+    ctr24hPercent: number;
+    openScamReports: number;
+    pendingDiscoveries: number;
+    cooldownShops: number;
+  };
+  daily7d?: Array<{ date: string; views: number; clicks: number }>;
 }
 
 interface DeepHealthSnapshot {
@@ -128,6 +148,7 @@ export function AdminDashboardClient({
   configured,
   initialAuthenticated,
 }: AdminDashboardClientProps) {
+  const router = useRouter();
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
@@ -207,6 +228,7 @@ export function AdminDashboardClient({
       }
       setPassword("");
       setAuthenticated(true);
+      router.refresh();
     } catch {
       setAuthError("Network error while signing in.");
     } finally {
@@ -218,6 +240,7 @@ export function AdminDashboardClient({
     await fetch("/api/admin/auth", { method: "DELETE" });
     setAuthenticated(false);
     setOverview(null);
+    router.refresh();
   };
 
   const handleAddChannel = async (e: React.FormEvent) => {
@@ -445,6 +468,179 @@ export function AdminDashboardClient({
       </div>
 
       <AdminNavBar active="overview" />
+
+      {/* Executive 24h KPI Pulse & 7-Day Activity Sparkline (Mission 13) */}
+      {overview?.kpis && (
+        <section
+          aria-label="Executive 24-hour KPIs"
+          className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6"
+        >
+          <div className="rounded-2xl border border-line bg-surface p-3.5">
+            <p className="text-[11px] font-medium text-ink-3">Live Listings</p>
+            <p className="mt-1 font-display text-xl font-bold tabular-nums text-ink">
+              {overview.kpis.totalLiveListings.toLocaleString("en-US")}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium text-accent tabular-nums">
+              +{overview.kpis.newListings24h.toLocaleString("en-US")} last 24h
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-surface p-3.5">
+            <p className="text-[11px] font-medium text-ink-3">Active Shops</p>
+            <p className="mt-1 font-display text-xl font-bold tabular-nums text-ink">
+              {overview.kpis.activeShops}
+              <span className="text-xs font-normal text-ink-3">
+                /{overview.kpis.totalShops}
+              </span>
+            </p>
+            <p
+              className={`mt-0.5 text-[11px] font-medium tabular-nums ${
+                overview.kpis.cooldownShops > 0 ? "text-gold" : "text-ink-3"
+              }`}
+            >
+              {overview.kpis.cooldownShops} in cooldown
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-surface p-3.5">
+            <p className="text-[11px] font-medium text-ink-3">24h Views</p>
+            <p className="mt-1 font-display text-xl font-bold tabular-nums text-ink">
+              {overview.kpis.views24h.toLocaleString("en-US")}
+            </p>
+            <p className="mt-0.5 text-[11px] text-ink-3">Product &amp; shop views</p>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-surface p-3.5">
+            <p className="text-[11px] font-medium text-ink-3">24h TG Clickouts</p>
+            <p className="mt-1 font-display text-xl font-bold tabular-nums text-ink">
+              {overview.kpis.clicks24h.toLocaleString("en-US")}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium text-accent tabular-nums">
+              {overview.kpis.ctr24hPercent}% clickout CTR
+            </p>
+          </div>
+
+          <Link
+            href="/admin/discovery"
+            className="rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-strong"
+          >
+            <p className="text-[11px] font-medium text-ink-3">Discovery Queue</p>
+            <p className="mt-1 font-display text-xl font-bold tabular-nums text-ink">
+              {overview.kpis.pendingDiscoveries}
+            </p>
+            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-accent">
+              Review queue <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </p>
+          </Link>
+
+          <Link
+            href="/admin/listings"
+            className="rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-strong"
+          >
+            <p className="text-[11px] font-medium text-ink-3">Open Reports</p>
+            <p
+              className={`mt-1 font-display text-xl font-bold tabular-nums ${
+                overview.kpis.openScamReports > 0 ? "text-danger" : "text-ink"
+              }`}
+            >
+              {overview.kpis.openScamReports}
+            </p>
+            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink-2">
+              Safety queue <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </p>
+          </Link>
+        </section>
+      )}
+
+      {/* Command Center Quick-Jump Modules + 7-Day Activity Sparkline */}
+      <section
+        aria-label="Command modules"
+        className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-12"
+      >
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:col-span-8">
+          {[
+            { href: "/admin/shops", label: "Shops Directory", sub: "Tiers & magic links", icon: Store },
+            { href: "/admin/discovery", label: "Discovery Queue", sub: "Approve & blocklist", icon: Compass },
+            { href: "/admin/listings", label: "Catalog Safety", sub: "Scam & bait guard", icon: ShieldAlert },
+            { href: "/admin/sync", label: "Pipeline & Gaps", sub: "City × sector matrix", icon: Activity },
+            { href: "/admin/analytics", label: "Demand & Geo", sub: "Zero-result goldmine", icon: BarChart3 },
+            { href: "/admin/growth", label: "Growth Studio", sub: "Push & $0 deal cards", icon: Sparkles },
+            { href: "/admin/seo", label: "Technical SEO", sub: "IndexNow & schema", icon: Globe },
+            { href: "/admin/revenue", label: "Revenue & Audit", sub: "Boosts & admin logs", icon: Wallet },
+          ].map((mod) => {
+            const Icon = mod.icon;
+            return (
+              <Link
+                key={mod.href}
+                href={mod.href}
+                className="flex items-start gap-2.5 rounded-2xl border border-line bg-surface p-3 transition-colors hover:border-line-strong hover:bg-surface-2/60"
+              >
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-semibold text-ink">
+                    {mod.label}
+                  </span>
+                  <span className="block truncate text-[10px] text-ink-3">
+                    {mod.sub}
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+
+        <div className="rounded-2xl border border-line bg-surface p-4 lg:col-span-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-ink">7-Day Marketplace Pulse</p>
+              <p className="text-[11px] text-ink-3">Views &amp; Telegram clickouts</p>
+            </div>
+            <Link
+              href="/admin/analytics"
+              className="text-[11px] font-semibold text-accent hover:underline"
+            >
+              Details →
+            </Link>
+          </div>
+          {overview?.daily7d && overview.daily7d.length > 0 ? (
+            <div className="mt-3 flex h-24 items-end gap-1.5">
+              {(() => {
+                const maxVal = Math.max(
+                  1,
+                  ...overview.daily7d.map((d) => d.views + d.clicks)
+                );
+                return overview.daily7d.map((day) => {
+                  const total = day.views + day.clicks;
+                  const pct = Math.max(8, Math.round((total / maxVal) * 100));
+                  return (
+                    <div
+                      key={day.date}
+                      className="flex flex-1 flex-col items-center gap-1"
+                      title={`${day.date}: ${day.views} views · ${day.clicks} clicks`}
+                    >
+                      <div className="flex h-16 w-full items-end rounded-md bg-surface-2 p-0.5">
+                        <div
+                          className="w-full rounded-sm bg-accent transition-all"
+                          style={{ height: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="text-[9px] font-medium tabular-nums text-ink-3">
+                        {day.date.slice(5)}
+                      </span>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          ) : (
+            <p className="mt-6 text-center text-xs text-ink-3">
+              Collecting 7-day activity trend…
+            </p>
+          )}
+        </div>
+      </section>
 
       {loadError && (
         <div

@@ -19,6 +19,16 @@ export async function GET() {
       );
     }
 
+    const nowMs = Date.now();
+    const since24h = new Date(nowMs - 24 * 60 * 60 * 1000);
+    const addisDateKeys7: string[] = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const addisMs = nowMs - i * 24 * 60 * 60 * 1000 + 3 * 60 * 60 * 1000;
+      addisDateKeys7.push(new Date(addisMs).toISOString().slice(0, 10));
+    }
+    const todayAddis = addisDateKeys7[addisDateKeys7.length - 1]!;
+    const start7dAddis = addisDateKeys7[0]!;
+
     const [
       shopDocs,
       productCounts,
@@ -27,6 +37,8 @@ export async function GET() {
       boostDocs,
       flaggedDocs,
       analytics7d,
+      newListings24h,
+      daily7dRows,
     ] = await Promise.all([
       db
         .collection<{
@@ -119,6 +131,35 @@ export async function GET() {
         .limit(20)
         .toArray(),
       getGlobalAnalyticsSummary(7),
+      db.collection("products").countDocuments({
+        isProduct: { $ne: false },
+        archived: { $ne: true },
+        createdAt: { $gte: since24h },
+      }),
+      db
+        .collection("shop_stats_daily")
+        .aggregate<{
+          _id: string;
+          views: number;
+          clicks: number;
+        }>([
+          { $match: { date: { $gte: start7dAddis } } },
+          {
+            $group: {
+              _id: "$date",
+              views: {
+                $sum: {
+                  $add: [
+                    { $ifNull: ["$shopViews", 0] },
+                    { $ifNull: ["$productViews", 0] },
+                  ],
+                },
+              },
+              clicks: { $sum: { $ifNull: ["$telegramClicks", 0] } },
+            },
+          },
+        ])
+        .toArray(),
     ]);
 
     const countMap = new Map(
@@ -207,6 +248,41 @@ export async function GET() {
         : null,
     }));
 
+    const dailyMap = new Map(
+      daily7dRows.map((d) => [d._id, { views: d.views, clicks: d.clicks }])
+    );
+    const todayStats = dailyMap.get(todayAddis) ?? { views: 0, clicks: 0 };
+    const views24h = todayStats.views;
+    const clicks24h = todayStats.clicks;
+    const totalLiveListings = shops.reduce(
+      (sum, s) => sum + s.availableProducts,
+      0
+    );
+    const activeShopsCount = shops.filter((s) => s.isActive).length;
+    const cooldownShopsCount = shops.filter(
+      (s) => s.consecutiveFailures > 0 || s.healthStatus !== "healthy"
+    ).length;
+
+    const kpis = {
+      totalLiveListings,
+      activeShops: activeShopsCount,
+      totalShops: shops.length,
+      newListings24h,
+      views24h,
+      clicks24h,
+      ctr24hPercent:
+        views24h > 0 ? Math.round((clicks24h / views24h) * 1000) / 10 : 0,
+      openScamReports: flaggedListings.length,
+      pendingDiscoveries: discoveredChannels.length,
+      cooldownShops: cooldownShopsCount,
+    };
+
+    const daily7d = addisDateKeys7.map((date) => ({
+      date,
+      views: dailyMap.get(date)?.views ?? 0,
+      clicks: dailyMap.get(date)?.clicks ?? 0,
+    }));
+
     return NextResponse.json({
       shops,
       pendingClaims,
@@ -215,6 +291,8 @@ export async function GET() {
       recentSyncJobs,
       discoveredChannels,
       analytics7d,
+      kpis,
+      daily7d,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load admin overview";

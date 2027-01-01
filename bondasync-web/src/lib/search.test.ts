@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { getPaginationWindow } from "../components/PaginationBar";
 import { resolveTelegramStartParam } from "../components/TelegramBridge";
 import { getConfiguredAiProviders } from "./ai-router";
+import { maskAuditIp } from "./admin-audit";
 import {
   decodeAlertStartPayload,
   encodeAlertStartPayload,
@@ -1076,5 +1077,13 @@ describe("All-Ethiopia Multi-City Engine & Open Buy/Sell Group Ingestion", () =>
     expect(ids).toContain("shop-ok-2");
     expect(ids).not.toContain("leak-1");
     expect(ids).not.toContain("leak-2");
+  });
+
+  it("masks IPv4 and IPv6 addresses cleanly for privacy-safe admin audit logs (Mission 12)", () => {
+    expect(maskAuditIp("196.188.45.212")).toBe("196.188.45.xxx");
+    expect(maskAuditIp("196.188.45.212, 10.0.0.1")).toBe("196.188.45.xxx");
+    expect(maskAuditIp("2001:db8:85a3:0:0:8a2e:370:7334")).toBe("2001:db8:85a3:xxxx");
+    expect(maskAuditIp(null)).toBe("unknown");
+    expect(maskAuditIp("not-an-ip")).toBe("unknown");
   });
 });
